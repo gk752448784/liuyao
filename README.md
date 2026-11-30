@@ -1,6 +1,6 @@
 # 六爻 · 抛币记
 
-离线本地六爻抛币记录小工具，支持 **Linux（GTK 3）** 与 **Windows（单文件 `.exe`）**。  
+离线本地六爻抛币记录小工具，支持 **Linux（GTK 3）** 与 **Windows（免安装绿色版）**。  
 每次点击使用操作系统密码学随机源模拟三枚公平硬币，六次成卦；只如实记录原始结果与本卦/变卦，不自动解卦、不联网、无账号。
 
 ![六爻 · 抛币记界面预览](docs/preview.png)
@@ -21,12 +21,12 @@
 
 > 计分规则：字面（数字面）= 2，背面（另一面）= 3；6 为老阴（动，变阳），7 为少阳，8 为少阴，9 为老阳（动，变阴）。程序不内置卦名、干支、纳甲、世应或六亲推演。
 
-## Windows 使用与打包
+## Windows 绿色版使用与打包
 
-Windows 端入口为 `liuyao_win.py`（Python 标准库 Tkinter，与 Linux 版共用 `core.py`），记录保存在 `%LOCALAPPDATA%\liuyao\records.sqlite3`。
+Windows 端入口为 `liuyao_win.py`（Python 标准库 Tkinter，与 Linux 版共用 `core.py`），记录保存在 `%LOCALAPPDATA%\liuyao\records.sqlite3`。采用 `--onedir` 绿色文件夹模式打包，启动更快且相比单文件自解压模式大幅减少杀毒软件误报。
 
-- **直接下载 `.exe`**：前往仓库 [Actions](https://github.com/gk752448784/liuyao/actions) 页面打开最新的 **Build Windows EXE** 构建，下载底部 `liuyao-windows-exe` 解压即可双击运行（发布 `v*` 标签时亦可在 Releases 页面直接下载）。
-- **本地 Windows 打包**：安装 Python 3 后双击运行 `build-win.bat`，产物生成在 `dist\liuyao.exe`。
+- **直接下载绿色版**：前往仓库 [Actions](https://github.com/gk752448784/liuyao/actions) 页面打开最新的 **Build Windows Portable** 构建，下载底部 `liuyao-windows-portable`，解压整个 `liuyao/` 文件夹后双击其中的 `liuyao.exe` 即可运行（发布 `v*` 标签时亦可在 Releases 页面直接下载）。
+- **本地 Windows 打包**：安装 Python 3 后双击运行 `build-win.bat`，产物生成在 `dist\liuyao\liuyao.exe`。
 
 ## Linux 安装与路径
 

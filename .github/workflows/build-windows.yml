@@ -1,4 +1,4 @@
-name: Build Windows EXE
+name: Build Windows Portable
 
 on:
   push:
@@ -27,18 +27,22 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --upgrade pip pyinstaller
 
-      - name: Build single-file Windows executable
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name liuyao liuyao_win.py
+      - name: Build portable Windows folder (--onedir)
+        run: pyinstaller --noconfirm --clean --onedir --windowed --name liuyao liuyao_win.py
 
-      - name: Upload liuyao.exe artifact
+      - name: Archive portable folder
+        shell: pwsh
+        run: Compress-Archive -Path dist/liuyao -DestinationPath dist/liuyao-windows-portable.zip -Force
+
+      - name: Upload portable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: liuyao-windows-exe
-          path: dist/liuyao.exe
+          name: liuyao-windows-portable
+          path: dist/liuyao-windows-portable.zip
           retention-days: 30
 
       - name: Publish Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/liuyao.exe
+          files: dist/liuyao-windows-portable.zip
