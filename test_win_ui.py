@@ -94,6 +94,21 @@ with tempfile.TemporaryDirectory() as folder:
     assert '道家九宫小六壬' in xlr_clip
     assert '病符 → 桃花 → 天德' in xlr_clip
 
+    # Exercise Chenggu on Tkinter UI
+    restored.switch_tab('chenggu')
+    restored.cg_question_var.set('Tkinter 称骨测试')
+    restored.cg_year_var.set('2026')
+    restored.cg_month_var.set('11')
+    restored.cg_day_var.set('30')
+    restored.cg_shichen_var.set(restored.cg_shichen_options[8])
+    restored.cast_cg()
+    root2.update()
+    assert len(store.records()) == 2
+    assert restored.current['total_text'] == '三两八钱'
+    restored.copy()
+    cg_clip = root2.clipboard_get()
+    assert '三两八钱' in cg_clip
+
     root2.destroy()
     store.close()
-    print('PASS: Tkinter 六爻 + 小六壬（九宫/六宫）、复制、持久化与清理。')
+    print('PASS: Tkinter 六爻 + 小六壬 + 称骨全部通过。')

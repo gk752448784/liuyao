@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from core import Store, toss, export_text, compute_xiaoliuren
+from chenggu import compute_chenggu, format_weight, YEAR_WEIGHTS
 from lunar import solar_to_lunar, shichen_index, lunar_time_info
 
 
@@ -114,6 +115,32 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(len(records), 4)
             self.assertEqual(records[-1]['kind'], 'liuyao')
             self.assertEqual(records[0]['kind'], 'xiaoliuren')
+            store.close()
+
+    def test_chenggu_calculation_and_storage(self):
+        self.assertEqual(len(YEAR_WEIGHTS), 60)
+        self.assertEqual(format_weight(21), '二两一钱')
+        self.assertEqual(format_weight(40), '四两')
+        self.assertEqual(format_weight(8), '八钱')
+        # 2026-11-30 申时(9) -> 丙午(13) + 十月(8) + 廿二(9) + 申时(8) = 38 (三两八钱)
+        res = compute_chenggu('solar', 2026, 11, 30, 9)
+        self.assertEqual(res['total_qian'], 38)
+        self.assertEqual(res['total_text'], '三两八钱')
+        self.assertEqual(res['pillars'][0]['label'], '丙午年')
+        with self.assertRaises(ValueError):
+            compute_chenggu('solar', 2026, 2, 30, 1)
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder) / 'records.sqlite3')
+            rec = store.add_chenggu('演示称骨', 'solar', 2026, 11, 30, 9, gender='男命')
+            self.assertEqual(rec['kind'], 'chenggu')
+            self.assertEqual(rec['total_text'], '三两八钱')
+            text = export_text(rec)
+            self.assertIn('丙午年', text)
+            self.assertIn('三两八钱', text)
+            self.assertIn('男命', text)
+            loaded = store.records()[0]
+            self.assertEqual(loaded['kind'], 'chenggu')
+            self.assertEqual(loaded['total_qian'], 38)
             store.close()
 
 

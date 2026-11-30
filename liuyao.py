@@ -10,7 +10,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, Gio
 import cairo
 from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
-from lunar import lunar_time_info
+from lunar import lunar_time_info, SHICHEN_NAMES
 
 
 CSS = b'''
@@ -93,13 +93,13 @@ window {
     padding: 24px;
     box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
 }
-#coin-tray, #xlr-board-wrap {
+#coin-tray, #xlr-board-wrap, #cg-board-wrap {
     background-color: #f6f2ea;
     border: 1px solid rgba(31, 27, 22, 0.08);
     border-radius: 8px;
     padding: 12px 20px;
 }
-#xlr-board-wrap {
+#xlr-board-wrap, #cg-board-wrap {
     padding: 12px;
 }
 #history-wrap {
@@ -187,23 +187,23 @@ button:disabled {
     background-color: #f2eee6;
     border-color: rgba(31, 27, 22, 0.06);
 }
-#primary, #xlr-primary {
+#primary, #xlr-primary, #cg-primary {
     background-color: #22382f;
     color: #fdfbf7;
     border-color: #22382f;
     font-weight: 500;
     padding: 12px 24px;
 }
-#primary:hover, #xlr-primary:hover {
+#primary:hover, #xlr-primary:hover, #cg-primary:hover {
     background-color: #2d4a3e;
     border-color: #2d4a3e;
 }
-#primary:disabled, #xlr-primary:disabled {
+#primary:disabled, #xlr-primary:disabled, #cg-primary:disabled {
     background-color: #b8b1a5;
     border-color: #b8b1a5;
     color: #fdfbf7;
 }
-#secondary-action, #xlr-copy {
+#secondary-action, #xlr-copy, #cg-copy {
     padding: 12px 20px;
 }
 .danger {
@@ -535,14 +535,103 @@ class PalaceBoard(Gtk.DrawingArea):
             cr.restore()
 
 
+class BoneScaleBoard(Gtk.DrawingArea):
+    """Four-pillar bone weight cards + vermilion total weight seal drawn via Cairo."""
+
+    def __init__(self):
+        super().__init__()
+        self.record = None
+        self.set_size_request(460, 176)
+        self.connect('draw', self.on_draw)
+
+    def set_record(self, record):
+        self.record = record
+        self.queue_draw()
+
+    def on_draw(self, widget, cr):
+        width = widget.get_allocated_width()
+        height = widget.get_allocated_height()
+        gap = 8
+        total_w = max(144, width * 0.30)
+        left_w = width - total_w - gap * 2
+        card_w = (left_w - gap * 3) / 4
+
+        pillars = self.record['pillars'] if self.record else [
+            dict(name=n, label='待测', text='—') for n in ('年骨', '月骨', '日骨', '时骨')
+        ]
+
+        for idx, p in enumerate(pillars):
+            x = idx * (card_w + gap)
+            cr.save()
+            cr.new_path()
+            _rounded_rect(cr, x + 0.5, 0.5, card_w - 1, height - 1, 6)
+            cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
+            cr.set_line_width(1.0)
+            cr.stroke()
+
+            self._center_text(cr, x, card_w, height * 0.24, p['name'], 11.5, (0.478, 0.439, 0.392, 1.0))
+            self._center_text(
+                cr, x, card_w, height * 0.54, p['label'], 15.0,
+                (0.122, 0.106, 0.086, 1.0) if self.record else (0.478, 0.439, 0.392, 0.7),
+            )
+            self._center_text(
+                cr, x, card_w, height * 0.80, p['text'], 13.0,
+                (0.361, 0.325, 0.278, 1.0) if self.record else (0.478, 0.439, 0.392, 0.5),
+            )
+            cr.restore()
+
+        # Right vermilion total weight seal
+        tx = left_w + gap * 2
+        cr.save()
+        cr.new_path()
+        _rounded_rect(cr, tx + 0.5, 0.5, total_w - 1, height - 1, 8)
+        if self.record:
+            cr.set_source_rgb(0.984, 0.949, 0.941)
+            cr.fill_preserve()
+            cr.set_source_rgb(0.651, 0.239, 0.184)
+            cr.set_line_width(1.6)
+            cr.stroke()
+            self._center_text(cr, tx, total_w, height * 0.24, '总骨重', 11.5, (0.651, 0.239, 0.184, 0.85))
+            self._center_text(cr, tx, total_w, height * 0.56, self.record['total_text'], 21.0, (0.651, 0.239, 0.184, 1.0))
+            self._center_text(
+                cr, tx, total_w, height * 0.82, f"{self.record['total_qian'] / 10:.1f} 两",
+                12.0, (0.478, 0.439, 0.392, 1.0), mono=True,
+            )
+        else:
+            cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.122, 0.106, 0.086, 0.18)
+            cr.set_line_width(1.4)
+            cr.set_dash([4, 3])
+            cr.stroke()
+            self._center_text(cr, tx, total_w, height * 0.36, '总骨重', 11.5, (0.478, 0.439, 0.392, 0.8))
+            self._center_text(cr, tx, total_w, height * 0.62, '待测算', 15.0, (0.478, 0.439, 0.392, 0.65))
+        cr.restore()
+
+    @staticmethod
+    def _center_text(cr, x, w, y, text, size, rgba, mono=False):
+        family = 'Noto Sans Mono CJK SC' if mono else 'Noto Sans CJK SC'
+        cr.select_font_face(family, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(size)
+        cr.set_source_rgba(*rgba)
+        ext = cr.text_extents(text)
+        cr.move_to(x + (w - ext.width) / 2 - ext.x_bearing, y + ext.height / 2)
+        cr.show_text(text)
+        cr.new_path()
+
+
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app, store):
-        super().__init__(application=app, title='六爻 · 抛币记')
+        super().__init__(application=app, title='指间 · 推步记')
         self.store = store
         self.current = None
         self.active_tab = 'liuyao'
         self.xlr_mode = 9
         self.xlr_method = 'time'
+        self.cg_calendar = 'solar'
+        self.cg_gender = '通用'
         self._syncing_tabs = False
         self.set_default_size(960, 720)
         self.set_size_request(864, 664)
@@ -553,7 +642,7 @@ class Window(Gtk.ApplicationWindow):
 
         # Header with quiet mode segmented switcher
         header = Gtk.Box(spacing=16)
-        heading = label('六爻 · 抛币记')
+        heading = label('指间 · 推步记')
         heading.set_name('title')
         self.subtitle = label('三枚硬币，六次成卦，保留原始记录', 'subtitle')
         self.subtitle.set_valign(Gtk.Align.END)
@@ -570,10 +659,15 @@ class Window(Gtk.ApplicationWindow):
         self.tab_xlr = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '小六壬')
         self.tab_xlr.set_mode(False)
         self.tab_xlr.get_style_context().add_class('seg-btn')
+        self.tab_cg = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '称骨')
+        self.tab_cg.set_mode(False)
+        self.tab_cg.get_style_context().add_class('seg-btn')
         self.tab_liuyao.connect('toggled', lambda b: self._on_tab_toggled('liuyao', b))
         self.tab_xlr.connect('toggled', lambda b: self._on_tab_toggled('xiaoliuren', b))
+        self.tab_cg.connect('toggled', lambda b: self._on_tab_toggled('chenggu', b))
         tab_track.pack_start(self.tab_liuyao, False, False, 0)
         tab_track.pack_start(self.tab_xlr, False, False, 0)
+        tab_track.pack_start(self.tab_cg, False, False, 0)
         header.pack_end(tab_track, False, False, 0)
         outer.pack_start(header, False, False, 0)
 
@@ -627,6 +721,7 @@ class Window(Gtk.ApplicationWindow):
 
         self._build_liuyao_page()
         self._build_xlr_page()
+        self._build_cg_page()
 
         self.status = label('每次起卦自动保存，关闭后可继续', 'muted')
         self.status.set_line_wrap(True)
@@ -816,6 +911,138 @@ class Window(Gtk.ApplicationWindow):
 
         self.stack.add_named(page, 'xiaoliuren')
 
+    def _build_cg_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+
+        q_block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        q_head = Gtk.Box(spacing=12)
+        q_head.pack_start(label('备注 / 姓名', 'section'), False, False, 0)
+        self.cg_timestamp = label('测算时记录本地时间与时区', 'muted', 'mono', xalign=1)
+        q_head.pack_end(self.cg_timestamp, True, True, 0)
+        q_block.pack_start(q_head, False, False, 0)
+        self.cg_question = Gtk.Entry()
+        self.cg_question.set_placeholder_text('选填，例如：本人 / 某人称骨')
+        self.cg_question.set_max_length(500)
+        q_block.pack_start(self.cg_question, False, False, 0)
+        page.pack_start(q_block, False, False, 0)
+
+        # Calendar & gender segmented controls
+        ctrl_row = Gtk.Box(spacing=16)
+        cal_track = Gtk.Box(spacing=4)
+        cal_track.get_style_context().add_class('seg-track')
+        self.cg_cal_solar = Gtk.RadioButton.new_with_label(None, '公历')
+        self.cg_cal_solar.set_mode(False)
+        self.cg_cal_solar.get_style_context().add_class('seg-btn')
+        self.cg_cal_lunar = Gtk.RadioButton.new_with_label_from_widget(self.cg_cal_solar, '农历')
+        self.cg_cal_lunar.set_mode(False)
+        self.cg_cal_lunar.get_style_context().add_class('seg-btn')
+        self.cg_cal_solar.connect('toggled', lambda b: self._on_cg_cal('solar', b))
+        self.cg_cal_lunar.connect('toggled', lambda b: self._on_cg_cal('lunar', b))
+        cal_track.pack_start(self.cg_cal_solar, False, False, 0)
+        cal_track.pack_start(self.cg_cal_lunar, False, False, 0)
+        ctrl_row.pack_start(cal_track, False, False, 0)
+
+        gen_track = Gtk.Box(spacing=4)
+        gen_track.get_style_context().add_class('seg-track')
+        self.cg_gen_buttons = {}
+        first_gen = None
+        for g in ('通用', '男命', '女命'):
+            btn = Gtk.RadioButton.new_with_label(None, g) if first_gen is None else Gtk.RadioButton.new_with_label_from_widget(first_gen, g)
+            if first_gen is None:
+                first_gen = btn
+            btn.set_mode(False)
+            btn.get_style_context().add_class('seg-btn')
+            btn.connect('toggled', lambda b, val=g: self._on_cg_gender(val, b))
+            gen_track.pack_start(btn, False, False, 0)
+            self.cg_gen_buttons[g] = btn
+        ctrl_row.pack_end(gen_track, False, False, 0)
+        page.pack_start(ctrl_row, False, False, 0)
+
+        # Birth date & shichen input row
+        birth_row = Gtk.Box(spacing=8)
+        birth_row.pack_start(label('出生时间', 'secondary'), False, False, 0)
+        self.cg_year = Gtk.Entry()
+        self.cg_year.get_style_context().add_class('num-entry')
+        self.cg_year.get_style_context().add_class('mono')
+        self.cg_year.set_width_chars(6)
+        self.cg_year.set_max_length(4)
+        self.cg_year.set_placeholder_text('1996')
+        self.cg_month = Gtk.Entry()
+        self.cg_month.get_style_context().add_class('num-entry')
+        self.cg_month.get_style_context().add_class('mono')
+        self.cg_month.set_width_chars(4)
+        self.cg_month.set_max_length(2)
+        self.cg_month.set_placeholder_text('10')
+        self.cg_day = Gtk.Entry()
+        self.cg_day.get_style_context().add_class('num-entry')
+        self.cg_day.get_style_context().add_class('mono')
+        self.cg_day.set_width_chars(4)
+        self.cg_day.set_max_length(2)
+        self.cg_day.set_placeholder_text('15')
+        self.cg_shichen = Gtk.ComboBoxText()
+        shichen_ranges = [
+            '23-01', '01-03', '03-05', '05-07', '07-09', '09-11',
+            '11-13', '13-15', '15-17', '17-19', '19-21', '21-23',
+        ]
+        for idx, (sc, rng) in enumerate(zip(SHICHEN_NAMES, shichen_ranges), 1):
+            self.cg_shichen.append(str(idx), f'{sc}时 ({rng})')
+        self.cg_shichen.set_active(0)
+
+        birth_row.pack_start(self.cg_year, False, False, 0)
+        birth_row.pack_start(label('年', 'muted'), False, False, 0)
+        birth_row.pack_start(self.cg_month, False, False, 0)
+        birth_row.pack_start(label('月', 'muted'), False, False, 0)
+        birth_row.pack_start(self.cg_day, False, False, 0)
+        birth_row.pack_start(label('日', 'muted'), False, False, 0)
+        birth_row.pack_start(self.cg_shichen, False, False, 4)
+        page.pack_start(birth_row, False, False, 0)
+
+        # Moment: Cairo four-pillar bone scale + vermilion seal
+        board_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        board_wrap.set_name('cg-board-wrap')
+        self.bone_board = BoneScaleBoard()
+        board_wrap.pack_start(self.bone_board, True, True, 0)
+        page.pack_start(board_wrap, True, True, 0)
+
+        self.cg_source_label = label('输入出生年月日与时辰后点击「称骨测算」', 'secondary', 'tnum')
+        page.pack_start(self.cg_source_label, False, False, 0)
+
+        page.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        actions = Gtk.Box(spacing=12)
+        self.cg_cast_button = Gtk.Button(label='称骨测算')
+        self.cg_cast_button.set_name('cg-primary')
+        self.cg_cast_button.connect('clicked', self.cast_cg)
+        self.cg_copy_button = Gtk.Button(label='复制给 AI')
+        self.cg_copy_button.set_name('cg-copy')
+        self.cg_copy_button.connect('clicked', self.copy)
+        actions.pack_start(self.cg_cast_button, True, True, 0)
+        actions.pack_start(self.cg_copy_button, False, False, 0)
+        footer.pack_start(actions, False, False, 0)
+        footer.pack_start(label('依袁天罡称骨表，公历自动转离线农历 · 1 两 = 10 钱，结果可一键复制给 AI 解读', 'muted'), False, False, 0)
+        page.pack_start(footer, False, False, 0)
+
+        self.stack.add_named(page, 'chenggu')
+
+    def _on_cg_cal(self, cal, button):
+        if self._syncing_tabs or not button.get_active():
+            return
+        self.cg_calendar = cal
+        if self.current and self.current.get('kind') == 'chenggu':
+            self.history.unselect_all()
+            self.current = None
+        self.render()
+
+    def _on_cg_gender(self, gender, button):
+        if self._syncing_tabs or not button.get_active():
+            return
+        self.cg_gender = gender
+        if self.current and self.current.get('kind') == 'chenggu':
+            self.history.unselect_all()
+            self.current = None
+        self.render()
+
     def _on_tab_toggled(self, tab_name, button):
         if self._syncing_tabs or not button.get_active():
             return
@@ -861,6 +1088,8 @@ class Window(Gtk.ApplicationWindow):
             if record.get('kind') == 'xiaoliuren':
                 mode_tag = '九宫' if record['mode'] == 9 else '六宫'
                 state_text = f"{mode_tag}·{record['steps'][2]}"
+            elif record.get('kind') == 'chenggu':
+                state_text = f"称骨·{record['total_text']}"
             else:
                 count = len(record['casts'])
                 state_text = f'六爻·{count}/6'
@@ -882,12 +1111,20 @@ class Window(Gtk.ApplicationWindow):
                 self.xlr_method = self.current['method']
                 (self.xlr_mode_9 if self.xlr_mode == 9 else self.xlr_mode_6).set_active(True)
                 {'time': self.xlr_m_time, 'numbers': self.xlr_m_num, 'random': self.xlr_m_rand}[self.xlr_method].set_active(True)
+            elif kind == 'chenggu':
+                self.tab_cg.set_active(True)
+                self.cg_calendar = self.current['calendar']
+                self.cg_gender = self.current.get('gender', '通用')
+                (self.cg_cal_solar if self.cg_calendar == 'solar' else self.cg_cal_lunar).set_active(True)
+                self.cg_gen_buttons.get(self.cg_gender, self.cg_gen_buttons['通用']).set_active(True)
             else:
                 self.tab_liuyao.set_active(True)
             self._syncing_tabs = False
             self.render()
             if kind == 'xiaoliuren':
                 self.status.set_text('已载入小六壬记录 · 可复制给 AI')
+            elif kind == 'chenggu':
+                self.status.set_text('已载入称骨记录 · 可复制给 AI')
             else:
                 self.status.set_text('已载入记录 · ' + ('可复制给 AI' if len(self.current['casts']) == 6 else '可继续抛币'))
 
@@ -901,6 +1138,14 @@ class Window(Gtk.ApplicationWindow):
             self.render()
             self.xlr_question.grab_focus()
             self.status.set_text('新起一课 · 之前的记录已保留在左侧')
+        elif self.active_tab == 'chenggu':
+            self.cg_question.set_text('')
+            self.cg_year.set_text('')
+            self.cg_month.set_text('')
+            self.cg_day.set_text('')
+            self.render()
+            self.cg_year.grab_focus()
+            self.status.set_text('新的称骨测算 · 之前的记录已保留在左侧')
         else:
             self.question.set_text('')
             self.render()
@@ -913,6 +1158,10 @@ class Window(Gtk.ApplicationWindow):
             self.subtitle.set_text('三步顺推落宫，保留原始记录')
             self.new_button.set_label('＋ 新起一课')
             self._render_xiaoliuren()
+        elif self.active_tab == 'chenggu':
+            self.subtitle.set_text('四柱称骨计重，保留原始明细')
+            self.new_button.set_label('＋ 新的测算')
+            self._render_chenggu()
         else:
             self.subtitle.set_text('三枚硬币，六次成卦，保留原始记录')
             self.new_button.set_label('＋ 新起一卦')
@@ -1018,6 +1267,33 @@ class Window(Gtk.ApplicationWindow):
         prefix = '九宫' if mode == 9 else '六宫'
         self.xlr_rule_hint.set_text(f'{prefix}：{palaces} · 三步顺推，朱砂标末传')
 
+    def _render_chenggu(self):
+        rec = self.current if (self.current and self.current.get('kind') == 'chenggu') else None
+        if rec:
+            self.cg_question.set_text(rec['question'])
+            self.cg_question.set_editable(False)
+            self.cg_timestamp.set_text(rec['started'].replace('T', ' '))
+            for e in (self.cg_year, self.cg_month, self.cg_day):
+                e.set_editable(False)
+            self.cg_shichen.set_sensitive(False)
+            self.cg_shichen.set_active(rec['shichen'] - 1)
+            self.bone_board.set_record(rec)
+            self.cg_source_label.set_text(f"{rec['source_label']} · {rec.get('gender', '通用')}")
+            self.cg_cast_button.set_sensitive(False)
+            self.cg_cast_button.set_label('已保存测算')
+            self.cg_copy_button.set_sensitive(True)
+        else:
+            self.cg_question.set_editable(True)
+            self.cg_timestamp.set_text('测算时记录本地时间与时区')
+            for e in (self.cg_year, self.cg_month, self.cg_day):
+                e.set_editable(True)
+            self.cg_shichen.set_sensitive(True)
+            self.bone_board.set_record(None)
+            self.cg_source_label.set_text('输入出生年月日与时辰后点击「称骨测算」')
+            self.cg_cast_button.set_sensitive(True)
+            self.cg_cast_button.set_label('称骨测算')
+            self.cg_copy_button.set_sensitive(False)
+
     def confirm(self, title, detail, action_label):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
                                    buttons=Gtk.ButtonsType.NONE, text=title)
@@ -1104,6 +1380,26 @@ class Window(Gtk.ApplicationWindow):
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.status.set_text(f'起课失败：{exc}')
 
+    def cast_cg(self, *_):
+        try:
+            raw = [e.get_text().strip() for e in (self.cg_year, self.cg_month, self.cg_day)]
+            if any(not s or not s.isdigit() for s in raw):
+                raise ValueError('请完整输入出生年、月、日数字')
+            year, month, day = (int(s) for s in raw)
+            sc = int(self.cg_shichen.get_active_id() or '1')
+            self.current = self.store.add_chenggu(
+                self.cg_question.get_text(), self.cg_calendar, year, month, day, sc, gender=self.cg_gender
+            )
+            self.reload_history()
+            for row in self.history.get_children():
+                if row.record['id'] == self.current['id']:
+                    self.history.select_row(row)
+                    break
+            self.render()
+            self.status.set_text(f"称骨测算已保存（{self.current['total_text']}）· 可复制给 AI")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.status.set_text(f'测算失败：{exc}')
+
     def copy(self, *_):
         if not self.current:
             return
@@ -1112,6 +1408,11 @@ class Window(Gtk.ApplicationWindow):
             clipboard.set_text(export_text(self.current), -1)
             clipboard.store()
             self.status.set_text('已复制小六壬问题、宫制、三数与三传落宫结果')
+        elif self.current.get('kind') == 'chenggu':
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(export_text(self.current), -1)
+            clipboard.store()
+            self.status.set_text('已复制称骨四项骨重明细与总骨重')
         elif len(self.current['casts']) == 6:
             clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
             clipboard.set_text(export_text(self.current), -1)
@@ -1138,7 +1439,7 @@ def run():
             window.show_all()
         except Exception as exc:
             dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
-                                       text='六爻 · 抛币记启动失败')
+                                       text='指间 · 推步记启动失败')
             dialog.format_secondary_text(str(exc))
             dialog.run()
             dialog.destroy()

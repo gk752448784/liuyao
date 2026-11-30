@@ -7,9 +7,9 @@ from pathlib import Path
 import sqlite3
 import sys
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
-from lunar import lunar_time_info
+from lunar import lunar_time_info, SHICHEN_NAMES
 
 
 COLORS = {
@@ -237,6 +237,67 @@ class PalaceBoard(tk.Canvas):
                                  fill=COLORS['panel'], font=(self.font_ui, 8))
 
 
+class BoneScaleBoard(tk.Canvas):
+    """Four-pillar bone weights + vermilion total weight seal on Tk Canvas."""
+
+    def __init__(self, master):
+        super().__init__(master, width=480, height=176, bg=COLORS['tray'],
+                         highlightthickness=0, bd=0)
+        self.record = None
+        self.font_ui = ui_font()
+        self.font_mono = mono_font()
+        self.bind('<Configure>', lambda _e: self.redraw())
+        self.redraw()
+
+    def set_record(self, record):
+        self.record = record
+        self.redraw()
+
+    def redraw(self):
+        self.delete('all')
+        width = max(self.winfo_width(), 440)
+        height = max(self.winfo_height(), 168)
+        gap = 8
+        total_w = max(144, width * 0.30)
+        left_w = width - total_w - gap * 2
+        card_w = (left_w - gap * 3) / 4
+
+        pillars = self.record['pillars'] if self.record else [
+            dict(name=n, label='待测', text='—') for n in ('年骨', '月骨', '日骨', '时骨')
+        ]
+        for idx, p in enumerate(pillars):
+            x0 = idx * (card_w + gap)
+            x1 = x0 + card_w
+            cx = (x0 + x1) / 2
+            self.create_rectangle(x0 + 1, 1, x1 - 1, height - 1,
+                                  fill=COLORS['panel'], outline=COLORS['border'], width=1)
+            self.create_text(cx, height * 0.24, text=p['name'], fill=COLORS['muted'], font=(self.font_ui, 9))
+            self.create_text(cx, height * 0.54, text=p['label'],
+                             fill=COLORS['text'] if self.record else COLORS['muted'],
+                             font=(self.font_ui, 12))
+            self.create_text(cx, height * 0.80, text=p['text'],
+                             fill=COLORS['secondary'] if self.record else COLORS['muted'],
+                             font=(self.font_ui, 10))
+
+        tx0 = left_w + gap * 2
+        tx1 = width
+        tcx = (tx0 + tx1) / 2
+        if self.record:
+            self.create_rectangle(tx0 + 1, 1, tx1 - 1, height - 1,
+                                  fill=COLORS['final_bg'], outline=COLORS['vermilion'], width=1.6)
+            self.create_text(tcx, height * 0.24, text='总骨重', fill=COLORS['vermilion'], font=(self.font_ui, 9))
+            self.create_text(tcx, height * 0.55, text=self.record['total_text'],
+                             fill=COLORS['vermilion'], font=(self.font_ui, 17, 'bold'))
+            self.create_text(tcx, height * 0.82, text=f"{self.record['total_qian'] / 10:.1f} 两",
+                             fill=COLORS['muted'], font=(self.font_mono, 9))
+        else:
+            self.create_rectangle(tx0 + 1, 1, tx1 - 1, height - 1,
+                                  fill=COLORS['panel'], outline=COLORS['border_strong'],
+                                  width=1.2, dash=(4, 3))
+            self.create_text(tcx, height * 0.38, text='总骨重', fill=COLORS['muted'], font=(self.font_ui, 9))
+            self.create_text(tcx, height * 0.62, text='待测算', fill=COLORS['muted'], font=(self.font_ui, 12))
+
+
 class LiuyaoApp:
     def __init__(self, root, store):
         self.root = root
@@ -246,10 +307,12 @@ class LiuyaoApp:
         self.active_tab = 'liuyao'
         self.xlr_mode = 9
         self.xlr_method = 'time'
+        self.cg_calendar = 'solar'
+        self.cg_gender = '通用'
         self.font_ui = ui_font()
         self.font_mono = mono_font()
 
-        self.root.title('六爻 · 抛币记')
+        self.root.title('指间 · 推步记')
         self.root.geometry('960x720')
         self.root.minsize(864, 664)
         self.root.configure(bg=COLORS['bg'])
@@ -260,7 +323,7 @@ class LiuyaoApp:
         # Header with segmented mode switcher
         header = tk.Frame(outer, bg=COLORS['bg'])
         header.pack(fill='x', pady=(0, 16))
-        tk.Label(header, text='六爻 · 抛币记', bg=COLORS['bg'], fg=COLORS['text'],
+        tk.Label(header, text='指间 · 推步记', bg=COLORS['bg'], fg=COLORS['text'],
                  font=(self.font_ui, 18, 'bold')).pack(side='left')
         self.subtitle = tk.Label(header, text='三枚硬币，六次成卦，保留原始记录', bg=COLORS['bg'],
                                  fg=COLORS['secondary'], font=(self.font_ui, 10))
@@ -270,7 +333,7 @@ class LiuyaoApp:
                              highlightthickness=1, padx=3, pady=3)
         tab_track.pack(side='right')
         self.tab_buttons = {}
-        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬')):
+        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('chenggu', '称骨')):
             btn = tk.Button(tab_track, text=text, command=lambda k=key: self.switch_tab(k),
                             relief='flat', bd=0, padx=14, pady=4, cursor='hand2',
                             font=(self.font_ui, 10))
@@ -341,6 +404,7 @@ class LiuyaoApp:
 
         self._build_liuyao_page()
         self._build_xlr_page()
+        self._build_cg_page()
 
         self.status = tk.Label(outer, text='每次起卦自动保存，关闭后可继续',
                                bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w')
@@ -545,6 +609,129 @@ class LiuyaoApp:
                                       fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w')
         self.xlr_rule_hint.pack(fill='x')
 
+    def _build_cg_page(self):
+        self.cg_page = tk.Frame(self.panel, bg=COLORS['panel'])
+        q_head = tk.Frame(self.cg_page, bg=COLORS['panel'])
+        q_head.pack(fill='x', pady=(0, 8))
+        tk.Label(q_head, text='备注 / 姓名', bg=COLORS['panel'], fg=COLORS['text'],
+                 font=(self.font_ui, 11, 'bold')).pack(side='left')
+        self.cg_timestamp = tk.Label(q_head, text='测算时记录本地时间与时区',
+                                     bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_mono, 9))
+        self.cg_timestamp.pack(side='right')
+
+        self.cg_question_var = tk.StringVar()
+        self.cg_question = tk.Entry(
+            self.cg_page, textvariable=self.cg_question_var,
+            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
+            readonlybackground=COLORS['tray'], relief='solid', bd=1,
+            highlightthickness=1, highlightbackground=COLORS['border_strong'],
+            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
+        )
+        self.cg_question.pack(fill='x', ipady=6, pady=(0, 12))
+
+        ctrl_row = tk.Frame(self.cg_page, bg=COLORS['panel'])
+        ctrl_row.pack(fill='x', pady=(0, 12))
+        cal_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
+                             highlightthickness=1, padx=3, pady=3)
+        cal_track.pack(side='left')
+        self.cg_cal_buttons = {}
+        for k, text in (('solar', '公历'), ('lunar', '农历')):
+            btn = tk.Button(cal_track, text=text, command=lambda v=k: self.set_cg_calendar(v),
+                            relief='flat', bd=0, padx=12, pady=3, cursor='hand2', font=(self.font_ui, 9))
+            btn.pack(side='left', padx=1)
+            self.cg_cal_buttons[k] = btn
+
+        gen_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
+                             highlightthickness=1, padx=3, pady=3)
+        gen_track.pack(side='right')
+        self.cg_gen_buttons = {}
+        for g in ('通用', '男命', '女命'):
+            btn = tk.Button(gen_track, text=g, command=lambda v=g: self.set_cg_gender(v),
+                            relief='flat', bd=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 9))
+            btn.pack(side='left', padx=1)
+            self.cg_gen_buttons[g] = btn
+
+        birth_row = tk.Frame(self.cg_page, bg=COLORS['panel'])
+        birth_row.pack(fill='x', pady=(0, 12))
+        tk.Label(birth_row, text='出生时间', bg=COLORS['panel'], fg=COLORS['secondary'],
+                 font=(self.font_ui, 9)).pack(side='left', padx=(0, 8))
+        self.cg_year_var = tk.StringVar()
+        self.cg_month_var = tk.StringVar()
+        self.cg_day_var = tk.StringVar()
+        self.cg_year = tk.Entry(birth_row, textvariable=self.cg_year_var, width=6,
+                                bg=COLORS['panel'], fg=COLORS['text'], readonlybackground=COLORS['tray'],
+                                relief='solid', bd=1, font=(self.font_mono, 10))
+        self.cg_month = tk.Entry(birth_row, textvariable=self.cg_month_var, width=4,
+                                 bg=COLORS['panel'], fg=COLORS['text'], readonlybackground=COLORS['tray'],
+                                 relief='solid', bd=1, font=(self.font_mono, 10))
+        self.cg_day = tk.Entry(birth_row, textvariable=self.cg_day_var, width=4,
+                               bg=COLORS['panel'], fg=COLORS['text'], readonlybackground=COLORS['tray'],
+                               relief='solid', bd=1, font=(self.font_mono, 10))
+        self.cg_year.pack(side='left', ipady=2)
+        tk.Label(birth_row, text='年', bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9)).pack(side='left', padx=(4, 8))
+        self.cg_month.pack(side='left', ipady=2)
+        tk.Label(birth_row, text='月', bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9)).pack(side='left', padx=(4, 8))
+        self.cg_day.pack(side='left', ipady=2)
+        tk.Label(birth_row, text='日', bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9)).pack(side='left', padx=(4, 8))
+
+        shichen_ranges = [
+            '23-01', '01-03', '03-05', '05-07', '07-09', '09-11',
+            '11-13', '13-15', '15-17', '17-19', '19-21', '21-23',
+        ]
+        self.cg_shichen_options = [f'{sc}时 ({rng})' for sc, rng in zip(SHICHEN_NAMES, shichen_ranges)]
+        self.cg_shichen_var = tk.StringVar(value=self.cg_shichen_options[0])
+        self.cg_shichen = ttk.Combobox(birth_row, textvariable=self.cg_shichen_var,
+                                       values=self.cg_shichen_options, state='readonly', width=13)
+        self.cg_shichen.pack(side='left', padx=(4, 0))
+
+        board_wrap = tk.Frame(self.cg_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=12, pady=12)
+        board_wrap.pack(fill='both', expand=True, pady=(0, 12))
+        self.bone_board = BoneScaleBoard(board_wrap)
+        self.bone_board.pack(fill='both', expand=True)
+
+        self.cg_source_label = tk.Label(self.cg_page, text='输入出生年月日与时辰后点击「称骨测算」',
+                                        bg=COLORS['panel'], fg=COLORS['secondary'], font=(self.font_ui, 9), anchor='w')
+        self.cg_source_label.pack(fill='x', pady=(0, 12))
+
+        tk.Frame(self.cg_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(0, 16))
+
+        actions = tk.Frame(self.cg_page, bg=COLORS['panel'])
+        actions.pack(fill='x', pady=(0, 8))
+        self.cg_cast_button = tk.Button(
+            actions, text='称骨测算', command=self.cast_cg,
+            bg=COLORS['primary'], fg=COLORS['panel'],
+            activebackground=COLORS['primary_hover'], activeforeground=COLORS['panel'],
+            disabledforeground=COLORS['panel'], relief='flat', bd=0,
+            cursor='hand2', pady=10, font=(self.font_ui, 11, 'bold'),
+        )
+        self.cg_copy_button = tk.Button(
+            actions, text='复制给 AI', command=self.copy,
+            bg=COLORS['panel'], fg=COLORS['text'],
+            activebackground=COLORS['hover'], activeforeground=COLORS['text'],
+            disabledforeground=COLORS['disabled_fg'], relief='solid', bd=1,
+            cursor='hand2', padx=16, pady=10, font=(self.font_ui, 10),
+        )
+        self.cg_cast_button.pack(side='left', fill='x', expand=True, padx=(0, 12))
+        self.cg_copy_button.pack(side='right')
+
+        tk.Label(self.cg_page, text='依袁天罡称骨表，公历自动转离线农历 · 1 两 = 10 钱，结果可一键复制给 AI 解读',
+                 bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w').pack(fill='x')
+
+    def set_cg_calendar(self, cal):
+        self.cg_calendar = cal
+        if self.current and self.current.get('kind') == 'chenggu':
+            self.current = None
+            self.reload_history()
+        self.render()
+
+    def set_cg_gender(self, gender):
+        self.cg_gender = gender
+        if self.current and self.current.get('kind') == 'chenggu':
+            self.current = None
+            self.reload_history()
+        self.render()
+
     def switch_tab(self, tab):
         if self.active_tab == tab:
             return
@@ -604,6 +791,8 @@ class LiuyaoApp:
             if record.get('kind') == 'xiaoliuren':
                 mode_tag = '九宫' if record['mode'] == 9 else '六宫'
                 state_text = f"{mode_tag}·{record['steps'][2]}"
+            elif record.get('kind') == 'chenggu':
+                state_text = f"称骨·{record['total_text']}"
             else:
                 state_text = f"六爻·{len(record['casts'])}/6"
             state_lbl = tk.Label(meta, text=state_text, bg=bg, fg=COLORS['muted'],
@@ -620,10 +809,15 @@ class LiuyaoApp:
         if kind == 'xiaoliuren':
             self.xlr_mode = int(record['mode'])
             self.xlr_method = record['method']
+        elif kind == 'chenggu':
+            self.cg_calendar = record['calendar']
+            self.cg_gender = record.get('gender', '通用')
         self.reload_history()
         self.render()
         if kind == 'xiaoliuren':
             self.status.configure(text='已载入小六壬记录 · 可复制给 AI')
+        elif kind == 'chenggu':
+            self.status.configure(text='已载入称骨记录 · 可复制给 AI')
         else:
             self.status.configure(text='已载入记录 · ' + ('可复制给 AI' if len(record['casts']) == 6 else '可继续抛币'))
 
@@ -639,6 +833,15 @@ class LiuyaoApp:
             self.render()
             self.xlr_question.focus_set()
             self.status.configure(text='新起一课 · 之前的记录已保留在左侧')
+        elif self.active_tab == 'chenggu':
+            self.cg_question.configure(state='normal')
+            self.cg_question_var.set('')
+            for e, v in ((self.cg_year, self.cg_year_var), (self.cg_month, self.cg_month_var), (self.cg_day, self.cg_day_var)):
+                e.configure(state='normal')
+                v.set('')
+            self.render()
+            self.cg_year.focus_set()
+            self.status.configure(text='新的称骨测算 · 之前的记录已保留在左侧')
         else:
             self.question.configure(state='normal')
             self.question_var.set('')
@@ -650,11 +853,17 @@ class LiuyaoApp:
         self._style_seg(self.tab_buttons, self.active_tab)
         self.liuyao_page.pack_forget()
         self.xlr_page.pack_forget()
+        self.cg_page.pack_forget()
         if self.active_tab == 'xiaoliuren':
             self.xlr_page.pack(fill='both', expand=True)
             self.subtitle.configure(text='三步顺推落宫，保留原始记录')
             self.new_button.configure(text='＋ 新起一课')
             self._render_xiaoliuren()
+        elif self.active_tab == 'chenggu':
+            self.cg_page.pack(fill='both', expand=True)
+            self.subtitle.configure(text='四柱称骨计重，保留原始明细')
+            self.new_button.configure(text='＋ 新的测算')
+            self._render_chenggu()
         else:
             self.liuyao_page.pack(fill='both', expand=True)
             self.subtitle.configure(text='三枚硬币，六次成卦，保留原始记录')
@@ -782,6 +991,36 @@ class LiuyaoApp:
         prefix = '九宫' if mode == 9 else '六宫'
         self.xlr_rule_hint.configure(text=f'{prefix}：{palaces} · 三步顺推，朱砂标末传')
 
+    def _render_chenggu(self):
+        rec = self.current if (self.current and self.current.get('kind') == 'chenggu') else None
+        cal = rec['calendar'] if rec else self.cg_calendar
+        gender = rec.get('gender', '通用') if rec else self.cg_gender
+        self._style_seg(self.cg_cal_buttons, cal)
+        self._style_seg(self.cg_gen_buttons, gender)
+        if rec:
+            self.cg_question.configure(state='normal')
+            self.cg_question_var.set(rec['question'])
+            self.cg_question.configure(state='readonly')
+            self.cg_timestamp.configure(text=rec['started'].replace('T', ' '))
+            for e in (self.cg_year, self.cg_month, self.cg_day):
+                e.configure(state='readonly')
+            self.cg_shichen.configure(state='disabled')
+            self.cg_shichen_var.set(self.cg_shichen_options[rec['shichen'] - 1])
+            self.bone_board.set_record(rec)
+            self.cg_source_label.configure(text=f"{rec['source_label']} · {gender}")
+            self.cg_cast_button.configure(state='disabled', bg=COLORS['primary_disabled'], text='已保存测算')
+            self.cg_copy_button.configure(state='normal', bg=COLORS['panel'])
+        else:
+            self.cg_question.configure(state='normal')
+            self.cg_timestamp.configure(text='测算时记录本地时间与时区')
+            for e in (self.cg_year, self.cg_month, self.cg_day):
+                e.configure(state='normal')
+            self.cg_shichen.configure(state='readonly')
+            self.bone_board.set_record(None)
+            self.cg_source_label.configure(text='输入出生年月日与时辰后点击「称骨测算」')
+            self.cg_cast_button.configure(state='normal', bg=COLORS['primary'], text='称骨测算')
+            self.cg_copy_button.configure(state='disabled', bg=COLORS['disabled_bg'])
+
     def confirm(self, title, detail):
         return messagebox.askokcancel(title, detail, icon='warning',
                                       default=messagebox.CANCEL, parent=self.root)
@@ -857,6 +1096,22 @@ class LiuyaoApp:
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.status.configure(text=f'起课失败：{exc}')
 
+    def cast_cg(self):
+        try:
+            raw = [v.get().strip() for v in (self.cg_year_var, self.cg_month_var, self.cg_day_var)]
+            if any(not s or not s.isdigit() for s in raw):
+                raise ValueError('请完整输入出生年、月、日数字')
+            year, month, day = (int(s) for s in raw)
+            sc = self.cg_shichen_options.index(self.cg_shichen_var.get()) + 1
+            self.current = self.store.add_chenggu(
+                self.cg_question_var.get()[:500], self.cg_calendar, year, month, day, sc, gender=self.cg_gender
+            )
+            self.reload_history()
+            self.render()
+            self.status.configure(text=f"称骨测算已保存（{self.current['total_text']}）· 可复制给 AI")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.status.configure(text=f'测算失败：{exc}')
+
     def copy(self):
         if not self.current:
             return
@@ -865,6 +1120,11 @@ class LiuyaoApp:
             self.root.clipboard_append(export_text(self.current))
             self.root.update()
             self.status.configure(text='已复制小六壬问题、宫制、三数与三传落宫结果')
+        elif self.current.get('kind') == 'chenggu':
+            self.root.clipboard_clear()
+            self.root.clipboard_append(export_text(self.current))
+            self.root.update()
+            self.status.configure(text='已复制称骨四项骨重明细与总骨重')
         elif len(self.current['casts']) == 6:
             self.root.clipboard_clear()
             self.root.clipboard_append(export_text(self.current))
@@ -879,7 +1139,7 @@ def run():
         store = Store(default_db_path())
     except Exception as exc:
         root.withdraw()
-        messagebox.showerror('六爻 · 抛币记启动失败', str(exc))
+        messagebox.showerror('指间 · 推步记启动失败', str(exc))
         root.destroy()
         return 1
     LiuyaoApp(root, store)

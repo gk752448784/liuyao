@@ -119,6 +119,30 @@ with tempfile.TemporaryDirectory() as folder:
     pixbuf2 = Gdk.pixbuf_get_from_window(restored.get_window(), 0, 0, restored.get_allocated_width(), restored.get_allocated_height())
     pixbuf2.savev('/tmp/liuyao-xlr.png', 'png', [], [])
 
+    # Exercise Chenggu (solar birth -> lunar -> bone weight + screenshot)
+    restored.tab_cg.set_active(True)
+    drain()
+    restored.cg_question.set_text('演示称骨')
+    restored.cg_year.set_text('2026')
+    restored.cg_month.set_text('11')
+    restored.cg_day.set_text('30')
+    restored.cg_shichen.set_active(8)  # 申时 (9)
+    restored.cg_cast_button.clicked()
+    drain()
+    assert len(store.records()) == 2
+    assert restored.current['kind'] == 'chenggu'
+    assert restored.current['total_text'] == '三两八钱'
+    assert restored.cg_copy_button.get_sensitive()
+    restored.cg_copy_button.clicked()
+    cg_clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+    assert '三两八钱' in cg_clip
+    assert '丙午年' in cg_clip
+    loop3 = GLib.MainLoop()
+    GLib.timeout_add(150, lambda: (loop3.quit(), False)[1])
+    loop3.run()
+    pixbuf3 = Gdk.pixbuf_get_from_window(restored.get_window(), 0, 0, restored.get_allocated_width(), restored.get_allocated_height())
+    pixbuf3.savev('/tmp/liuyao-cg.png', 'png', [], [])
+
     restored.destroy()
     store.close()
-    print('PASS: GTK 六爻 + 小六壬（九宫/六宫）、复制、历史切换、持久化与清理。截图 /tmp/liuyao-ui.png, /tmp/liuyao-xlr.png')
+    print('PASS: GTK 六爻 + 小六壬 + 称骨全部通过。截图 /tmp/liuyao-ui.png, /tmp/liuyao-xlr.png, /tmp/liuyao-cg.png')

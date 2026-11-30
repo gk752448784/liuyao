@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 from lunar import lunar_time_info
+from chenggu import compute_chenggu
 
 
 NAMES = {6: '老阴 · 动爻', 7: '少阳', 8: '少阴', 9: '老阳 · 动爻'}
@@ -49,8 +50,11 @@ def compute_xiaoliuren(numbers, mode=9):
 
 
 def export_text(record):
-    if record.get('kind') == 'xiaoliuren':
+    kind = record.get('kind', 'liuyao')
+    if kind == 'xiaoliuren':
         return _export_xiaoliuren(record)
+    if kind == 'chenggu':
+        return _export_chenggu(record)
     return _export_liuyao(record)
 
 
@@ -104,6 +108,27 @@ def _export_xiaoliuren(record):
     return '\n'.join(lines)
 
 
+def _export_chenggu(record):
+    pillars = record['pillars']
+    lines = [
+        f"备注/姓名：{record['question'] or '未填写'}",
+        f"记录时间：{record['started']}",
+        f"出生信息：{record['source_label']}",
+        f"性别选项：{record.get('gender', '通用')}",
+        '',
+        '四项骨重明细（袁天罡称骨表）：',
+    ]
+    for p in pillars:
+        lines.append(f"{p['name']}（{p['label']}）：{p['text']}")
+    lines.extend([
+        '',
+        f"总骨重：{record['total_text']}（合 {record['total_qian'] / 10:.1f} 两）",
+        '',
+        '请依据以上称骨原始明细，给出对应的传统称骨歌原文与白话解读；若男命/女命版本存在差异请一并说明。',
+    ])
+    return '\n'.join(lines)
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -137,6 +162,16 @@ class Store:
                     numbers=data['numbers'],
                     steps=data['steps'],
                     meta=data.get('meta', ''),
+                ))
+            elif kind == 'chenggu':
+                data = json.loads(r[5])
+                items.append(dict(
+                    id=r[0],
+                    kind='chenggu',
+                    question=r[1],
+                    started=r[2],
+                    casts=[],
+                    **data,
                 ))
             else:
                 items.append(dict(
@@ -206,6 +241,19 @@ class Store:
             steps=steps,
             meta=meta,
         )
+
+    def add_chenggu(self, question, calendar, year, month, day, shichen, gender='通用', now=None):
+        result = compute_chenggu(calendar, int(year), int(month), int(day), int(shichen))
+        result['gender'] = gender
+        dt = now or datetime.now().astimezone()
+        started = dt.isoformat(timespec='seconds')
+        question = question.strip()
+        with self.db:
+            record_id = self.db.execute(
+                "INSERT INTO records(question, started, casts, kind, payload) VALUES (?, ?, '[]', 'chenggu', ?)",
+                (question, started, json.dumps(result, ensure_ascii=False)),
+            ).lastrowid
+        return dict(id=record_id, kind='chenggu', question=question, started=started, casts=[], **result)
 
     def delete(self, record_id):
         with self.db:
