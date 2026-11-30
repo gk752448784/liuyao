@@ -1,5 +1,6 @@
 #!/usr/bin/python3
-"""六爻 · 抛币记：offline GTK desktop utility."""
+"""六爻 · 抛币记：offline GTK desktop utility (Liuyao + Xiao Liuren 6/9-palace)."""
+from datetime import datetime
 import math
 import os
 import sqlite3
@@ -8,7 +9,8 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, Gio
 import cairo
-from core import Store, toss, export_text, NAMES, POSITIONS
+from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
+from lunar import lunar_time_info
 
 
 CSS = b'''
@@ -55,6 +57,35 @@ window {
     color: #a63d2f;
     font-weight: 500;
 }
+.seg-track {
+    background-color: #ebe5d9;
+    border: 1px solid rgba(31, 27, 22, 0.08);
+    border-radius: 8px;
+    padding: 3px;
+}
+.seg-btn {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: #5c5347;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 400;
+}
+.seg-btn:hover {
+    color: #1f1b16;
+    background-color: rgba(31, 27, 22, 0.04);
+}
+.seg-btn:checked {
+    background-color: #fdfbf7;
+    border-color: rgba(31, 27, 22, 0.10);
+    color: #1f1b16;
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+}
+.seg-btn:disabled {
+    color: #a69e92;
+}
 #panel {
     background-color: #fdfbf7;
     border: 1px solid rgba(31, 27, 22, 0.08);
@@ -62,11 +93,14 @@ window {
     padding: 24px;
     box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
 }
-#coin-tray {
+#coin-tray, #xlr-board-wrap {
     background-color: #f6f2ea;
     border: 1px solid rgba(31, 27, 22, 0.08);
     border-radius: 8px;
     padding: 12px 20px;
+}
+#xlr-board-wrap {
+    padding: 12px;
 }
 #history-wrap {
     background-color: #efeae0;
@@ -124,6 +158,10 @@ entry selection {
     background-color: #dce4de;
     color: #1f1b16;
 }
+.num-entry {
+    padding: 4px 10px;
+    min-height: 20px;
+}
 button {
     background-image: none;
     background-color: #fdfbf7;
@@ -149,23 +187,23 @@ button:disabled {
     background-color: #f2eee6;
     border-color: rgba(31, 27, 22, 0.06);
 }
-#primary {
+#primary, #xlr-primary {
     background-color: #22382f;
     color: #fdfbf7;
     border-color: #22382f;
     font-weight: 500;
     padding: 12px 24px;
 }
-#primary:hover {
+#primary:hover, #xlr-primary:hover {
     background-color: #2d4a3e;
     border-color: #2d4a3e;
 }
-#primary:disabled {
+#primary:disabled, #xlr-primary:disabled {
     background-color: #b8b1a5;
     border-color: #b8b1a5;
     color: #fdfbf7;
 }
-#secondary-action {
+#secondary-action, #xlr-copy {
     padding: 12px 20px;
 }
 .danger {
@@ -197,6 +235,15 @@ def label(text='', *styles, xalign=0):
         if style:
             ctx.add_class(style)
     return widget
+
+
+def _rounded_rect(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
 
 
 class CoinTray(Gtk.DrawingArea):
@@ -239,7 +286,6 @@ class CoinTray(Gtk.DrawingArea):
                 self._draw_caption(cr, cx, cy + radius + 14, '待抛', (0.478, 0.439, 0.392, 0.9))
                 continue
 
-            # Soft neutral drop shadow
             cr.save()
             cr.new_path()
             cr.set_source_rgba(0.122, 0.106, 0.086, 0.12)
@@ -247,8 +293,8 @@ class CoinTray(Gtk.DrawingArea):
             cr.fill()
             cr.restore()
 
-            # Coin body: warm brass for 字面(2), aged bronze for 背面(3)
             cr.save()
+            cr.new_path()
             grad = cairo.LinearGradient(cx - radius, cy - radius, cx + radius, cy + radius)
             if coin == 2:
                 grad.add_color_stop_rgb(0.0, 0.855, 0.729, 0.494)
@@ -266,7 +312,6 @@ class CoinTray(Gtk.DrawingArea):
             cr.arc(cx, cy, radius, 0, math.tau)
             cr.fill()
 
-            # Outer and inner raised rims
             cr.set_source_rgb(*rim_color)
             cr.set_line_width(1.6)
             cr.arc(cx, cy, radius - 0.8, 0, math.tau)
@@ -277,7 +322,6 @@ class CoinTray(Gtk.DrawingArea):
             cr.arc(cx, cy, radius - 3.0, 0, math.tau)
             cr.stroke()
 
-            # Subtle character mark on 字面(2)
             if coin == 2:
                 cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
                 cr.set_font_size(8.5)
@@ -288,7 +332,6 @@ class CoinTray(Gtk.DrawingArea):
                     cr.show_text(char)
                 cr.new_path()
 
-            # Square center hole (方孔)
             hole = 6.0
             cr.set_source_rgb(0.965, 0.949, 0.918)
             cr.rectangle(cx - hole, cy - hole, hole * 2, hole * 2)
@@ -330,7 +373,6 @@ class YaoBar(Gtk.DrawingArea):
         self.queue_draw()
 
     def on_draw(self, widget, cr):
-        width = widget.get_allocated_width()
         height = widget.get_allocated_height()
         cy = height / 2
         bar_w = 88
@@ -340,6 +382,7 @@ class YaoBar(Gtk.DrawingArea):
 
         if self.value is None:
             cr.save()
+            cr.new_path()
             cr.set_source_rgba(0.122, 0.106, 0.086, 0.16)
             cr.set_line_width(2.0)
             cr.set_dash([4, 4])
@@ -349,26 +392,25 @@ class YaoBar(Gtk.DrawingArea):
             cr.restore()
             return
 
-        # Ink color: vermilion-ink on changed line of 变卦, deep pine-soot ink otherwise
         if self.is_changed and self.moving:
             cr.set_source_rgb(0.651, 0.239, 0.184)
         else:
             cr.set_source_rgb(0.145, 0.129, 0.110)
 
         if self.value % 2 == 1:
-            self._rounded_rect(cr, x0, y0, bar_w, bar_h, 2)
+            _rounded_rect(cr, x0, y0, bar_w, bar_h, 2)
             cr.fill()
         else:
             gap = 16
             seg = (bar_w - gap) / 2
-            self._rounded_rect(cr, x0, y0, seg, bar_h, 2)
+            _rounded_rect(cr, x0, y0, seg, bar_h, 2)
             cr.fill()
-            self._rounded_rect(cr, x0 + seg + gap, y0, seg, bar_h, 2)
+            _rounded_rect(cr, x0 + seg + gap, y0, seg, bar_h, 2)
             cr.fill()
 
-        # Signature detail: vermilion seal mark on moving lines in 本卦
         if not self.is_changed and self.moving:
             cr.save()
+            cr.new_path()
             cr.set_source_rgb(0.651, 0.239, 0.184)
             mark_x = x0 + bar_w + 12
             if self.value == 9:
@@ -384,20 +426,124 @@ class YaoBar(Gtk.DrawingArea):
                 cr.stroke()
             cr.restore()
 
-    @staticmethod
-    def _rounded_rect(cr, x, y, w, h, r):
-        cr.new_sub_path()
-        cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
-        cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
-        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
-        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
-        cr.close_path()
+
+class PalaceBoard(Gtk.DrawingArea):
+    """Xiao Liuren 6-palace (3x2) or 9-palace (3x3) board drawn via Cairo."""
+
+    def __init__(self):
+        super().__init__()
+        self.mode = 9
+        self.steps = None
+        self.set_size_request(460, 224)
+        self.connect('draw', self.on_draw)
+
+    def set_state(self, mode, steps=None):
+        self.mode = int(mode)
+        self.steps = list(steps) if steps else None
+        self.queue_draw()
+
+    def on_draw(self, widget, cr):
+        width = widget.get_allocated_width()
+        height = widget.get_allocated_height()
+        palaces = XLR_MODES[self.mode]
+        cols = 3
+        rows = 3 if self.mode == 9 else 2
+        gap = 8
+        cell_w = (width - gap * (cols - 1)) / cols
+        cell_h = (height - gap * (rows - 1)) / rows
+
+        marks = {}
+        if self.steps:
+            for label_ch, palace in zip(('初', '中', '末'), self.steps):
+                marks.setdefault(palace, []).append(label_ch)
+
+        for idx, name in enumerate(palaces):
+            r = idx // cols
+            c = idx % cols
+            x = c * (cell_w + gap)
+            y = r * (cell_h + gap)
+            tags = marks.get(name, [])
+            is_final = '末' in tags
+            is_hit = bool(tags)
+
+            cr.save()
+            cr.new_path()
+            _rounded_rect(cr, x + 0.5, y + 0.5, cell_w - 1, cell_h - 1, 6)
+            if is_final:
+                cr.set_source_rgb(0.984, 0.949, 0.941)
+            elif is_hit:
+                cr.set_source_rgb(0.937, 0.953, 0.941)
+            else:
+                cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.fill_preserve()
+
+            if is_final:
+                cr.set_source_rgb(0.651, 0.239, 0.184)
+                cr.set_line_width(1.6)
+            elif is_hit:
+                cr.set_source_rgb(0.133, 0.220, 0.184)
+                cr.set_line_width(1.2)
+            else:
+                cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
+                cr.set_line_width(1.0)
+            cr.stroke()
+
+            # Quiet palace index in top-left
+            cr.select_font_face('Noto Sans Mono CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(10.5)
+            cr.set_source_rgba(0.478, 0.439, 0.392, 0.72)
+            cr.move_to(x + 10, y + 18)
+            cr.show_text(str(idx + 1))
+            cr.new_path()
+
+            # Palace name centered
+            cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(16.0)
+            if is_final:
+                cr.set_source_rgb(0.651, 0.239, 0.184)
+            elif is_hit:
+                cr.set_source_rgb(0.133, 0.220, 0.184)
+            else:
+                cr.set_source_rgb(0.122, 0.106, 0.086)
+            ext = cr.text_extents(name)
+            cr.move_to(x + (cell_w - ext.width) / 2 - ext.x_bearing,
+                       y + (cell_h + ext.height) / 2)
+            cr.show_text(name)
+            cr.new_path()
+
+            # Step seal badge in top-right when hit
+            if tags:
+                badge_text = '·'.join(tags)
+                cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.set_font_size(10.5)
+                bext = cr.text_extents(badge_text)
+                bw = bext.width + 12
+                bh = 18
+                bx = x + cell_w - bw - 8
+                by = y + 8
+                _rounded_rect(cr, bx, by, bw, bh, 4)
+                if is_final:
+                    cr.set_source_rgb(0.651, 0.239, 0.184)
+                else:
+                    cr.set_source_rgb(0.133, 0.220, 0.184)
+                cr.fill()
+                cr.set_source_rgb(0.992, 0.984, 0.969)
+                cr.move_to(bx + (bw - bext.width) / 2 - bext.x_bearing,
+                           by + (bh + bext.height) / 2 - 0.5)
+                cr.show_text(badge_text)
+                cr.new_path()
+            cr.restore()
 
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app, store):
         super().__init__(application=app, title='六爻 · 抛币记')
-        self.store, self.current = store, None
+        self.store = store
+        self.current = None
+        self.active_tab = 'liuyao'
+        self.xlr_mode = 9
+        self.xlr_method = 'time'
+        self._syncing_tabs = False
         self.set_default_size(960, 720)
         self.set_size_request(864, 664)
 
@@ -405,14 +551,30 @@ class Window(Gtk.ApplicationWindow):
         outer.set_border_width(24)
         self.add(outer)
 
+        # Header with quiet mode segmented switcher
         header = Gtk.Box(spacing=16)
         heading = label('六爻 · 抛币记')
         heading.set_name('title')
-        subtitle = label('三枚硬币，六次成卦，保留原始记录', 'subtitle')
-        subtitle.set_valign(Gtk.Align.END)
-        subtitle.set_margin_bottom(3)
+        self.subtitle = label('三枚硬币，六次成卦，保留原始记录', 'subtitle')
+        self.subtitle.set_valign(Gtk.Align.END)
+        self.subtitle.set_margin_bottom(3)
         header.pack_start(heading, False, False, 0)
-        header.pack_start(subtitle, False, False, 0)
+        header.pack_start(self.subtitle, False, False, 0)
+
+        tab_track = Gtk.Box(spacing=4)
+        tab_track.get_style_context().add_class('seg-track')
+        tab_track.set_valign(Gtk.Align.CENTER)
+        self.tab_liuyao = Gtk.RadioButton.new_with_label(None, '六爻')
+        self.tab_liuyao.set_mode(False)
+        self.tab_liuyao.get_style_context().add_class('seg-btn')
+        self.tab_xlr = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '小六壬')
+        self.tab_xlr.set_mode(False)
+        self.tab_xlr.get_style_context().add_class('seg-btn')
+        self.tab_liuyao.connect('toggled', lambda b: self._on_tab_toggled('liuyao', b))
+        self.tab_xlr.connect('toggled', lambda b: self._on_tab_toggled('xiaoliuren', b))
+        tab_track.pack_start(self.tab_liuyao, False, False, 0)
+        tab_track.pack_start(self.tab_xlr, False, False, 0)
+        header.pack_end(tab_track, False, False, 0)
         outer.pack_start(header, False, False, 0)
 
         body = Gtk.Box(spacing=24)
@@ -429,9 +591,9 @@ class Window(Gtk.ApplicationWindow):
         sidebar_header.pack_end(self.count_label, False, False, 0)
         sidebar.pack_start(sidebar_header, False, False, 0)
 
-        new_button = Gtk.Button(label='＋ 新起一卦')
-        new_button.connect('clicked', self.new)
-        sidebar.pack_start(new_button, False, False, 0)
+        self.new_button = Gtk.Button(label='＋ 新起一卦')
+        self.new_button.connect('clicked', self.new)
+        sidebar.pack_start(self.new_button, False, False, 0)
 
         self.history = Gtk.ListBox()
         self.history.connect('row-selected', self.select)
@@ -454,12 +616,32 @@ class Window(Gtk.ApplicationWindow):
         history_actions.pack_start(self.clear_button, True, True, 0)
         sidebar.pack_start(history_actions, False, False, 0)
 
-        # Main workspace card
-        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        # Main workspace card with Gtk.Stack
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         panel.set_name('panel')
         body.pack_start(panel, True, True, 0)
 
-        # Question block
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        panel.pack_start(self.stack, True, True, 0)
+
+        self._build_liuyao_page()
+        self._build_xlr_page()
+
+        self.status = label('每次起卦自动保存，关闭后可继续', 'muted')
+        self.status.set_line_wrap(True)
+        outer.pack_start(self.status, False, False, 0)
+
+        self.reload_history()
+        records = self.store.records()
+        if records:
+            self.current = records[0]
+            self.history.select_row(self.history.get_row_at_index(0))
+        self.render()
+
+    def _build_liuyao_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+
         question_block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         question_header = Gtk.Box(spacing=12)
         question_header.pack_start(label('所问事项', 'section'), False, False, 0)
@@ -470,9 +652,8 @@ class Window(Gtk.ApplicationWindow):
         self.question.set_placeholder_text('选填，例如：未来三个月工作进展')
         self.question.set_max_length(500)
         question_block.pack_start(self.question, False, False, 0)
-        panel.pack_start(question_block, False, False, 0)
+        page.pack_start(question_block, False, False, 0)
 
-        # Moment 1: Bronze coin tray
         coin_box = Gtk.Box(spacing=16)
         coin_box.set_name('coin-tray')
         self.coin_tray = CoinTray()
@@ -481,18 +662,17 @@ class Window(Gtk.ApplicationWindow):
         self.coins_summary.set_justify(Gtk.Justification.RIGHT)
         self.coins_summary.set_valign(Gtk.Align.CENTER)
         coin_box.pack_end(self.coins_summary, False, False, 0)
-        panel.pack_start(coin_box, False, False, 0)
+        page.pack_start(coin_box, False, False, 0)
 
-        # Moment 2: Hexagram ledger
         ledger_header = Gtk.Box(spacing=12)
         self.progress = label('由下往上逐爻记录', 'section')
         self.progress_count = label('0 / 6', 'muted', 'mono', xalign=1)
         ledger_header.pack_start(self.progress, False, False, 0)
         ledger_header.pack_end(self.progress_count, False, False, 0)
-        panel.pack_start(ledger_header, False, False, 0)
+        page.pack_start(ledger_header, False, False, 0)
 
         grid = Gtk.Grid(column_spacing=24, row_spacing=8)
-        panel.pack_start(grid, True, True, 0)
+        page.pack_start(grid, True, True, 0)
         for col, text in enumerate(['爻位', '本卦', '变卦', '结果']):
             grid.attach(label(text, 'muted'), col, 0, 1, 1)
         self.rows = {}
@@ -508,9 +688,8 @@ class Window(Gtk.ApplicationWindow):
                 grid.attach(widget, col, row_idx, 1, 1)
             self.rows[i] = widgets
 
-        panel.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
+        page.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
 
-        # Primary / secondary actions + rule caption
         footer_block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         actions = Gtk.Box(spacing=12)
         self.cast_button = Gtk.Button(label='抛三枚硬币 · 第 1 次')
@@ -523,17 +702,145 @@ class Window(Gtk.ApplicationWindow):
         actions.pack_start(self.copy_button, False, False, 0)
         footer_block.pack_start(actions, False, False, 0)
         footer_block.pack_start(label('字面 = 2，背面 = 3 · 6 老阴、9 老阳为动爻 · 初爻在下，上爻在上', 'muted'), False, False, 0)
-        panel.pack_start(footer_block, False, False, 0)
+        page.pack_start(footer_block, False, False, 0)
 
-        self.status = label('每次抛币自动保存，关闭后可继续', 'muted')
-        self.status.set_line_wrap(True)
-        outer.pack_start(self.status, False, False, 0)
+        self.stack.add_named(page, 'liuyao')
 
-        self.reload_history()
-        records = self.store.records()
-        if records:
-            self.current = records[0]
-            self.history.select_row(self.history.get_row_at_index(0))
+    def _build_xlr_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+
+        q_block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        q_head = Gtk.Box(spacing=12)
+        q_head.pack_start(label('所问事项', 'section'), False, False, 0)
+        self.xlr_timestamp = label('起课时记录本地时间与时区', 'muted', 'mono', xalign=1)
+        q_head.pack_end(self.xlr_timestamp, True, True, 0)
+        q_block.pack_start(q_head, False, False, 0)
+        self.xlr_question = Gtk.Entry()
+        self.xlr_question.set_placeholder_text('选填，例如：今天出行是否顺利')
+        self.xlr_question.set_max_length(500)
+        q_block.pack_start(self.xlr_question, False, False, 0)
+        page.pack_start(q_block, False, False, 0)
+
+        # Controls row: palace mode (9 / 6) + method (time / numbers / random)
+        ctrl_row = Gtk.Box(spacing=16)
+        mode_track = Gtk.Box(spacing=4)
+        mode_track.get_style_context().add_class('seg-track')
+        self.xlr_mode_9 = Gtk.RadioButton.new_with_label(None, '九宫')
+        self.xlr_mode_9.set_mode(False)
+        self.xlr_mode_9.get_style_context().add_class('seg-btn')
+        self.xlr_mode_6 = Gtk.RadioButton.new_with_label_from_widget(self.xlr_mode_9, '六宫')
+        self.xlr_mode_6.set_mode(False)
+        self.xlr_mode_6.get_style_context().add_class('seg-btn')
+        self.xlr_mode_9.connect('toggled', lambda b: self._on_xlr_mode(9, b))
+        self.xlr_mode_6.connect('toggled', lambda b: self._on_xlr_mode(6, b))
+        mode_track.pack_start(self.xlr_mode_9, False, False, 0)
+        mode_track.pack_start(self.xlr_mode_6, False, False, 0)
+        ctrl_row.pack_start(mode_track, False, False, 0)
+
+        method_track = Gtk.Box(spacing=4)
+        method_track.get_style_context().add_class('seg-track')
+        self.xlr_m_time = Gtk.RadioButton.new_with_label(None, '时间起课')
+        self.xlr_m_time.set_mode(False)
+        self.xlr_m_time.get_style_context().add_class('seg-btn')
+        self.xlr_m_num = Gtk.RadioButton.new_with_label_from_widget(self.xlr_m_time, '报数起课')
+        self.xlr_m_num.set_mode(False)
+        self.xlr_m_num.get_style_context().add_class('seg-btn')
+        self.xlr_m_rand = Gtk.RadioButton.new_with_label_from_widget(self.xlr_m_time, '随机起课')
+        self.xlr_m_rand.set_mode(False)
+        self.xlr_m_rand.get_style_context().add_class('seg-btn')
+        self.xlr_m_time.connect('toggled', lambda b: self._on_xlr_method('time', b))
+        self.xlr_m_num.connect('toggled', lambda b: self._on_xlr_method('numbers', b))
+        self.xlr_m_rand.connect('toggled', lambda b: self._on_xlr_method('random', b))
+        method_track.pack_start(self.xlr_m_time, False, False, 0)
+        method_track.pack_start(self.xlr_m_num, False, False, 0)
+        method_track.pack_start(self.xlr_m_rand, False, False, 0)
+        ctrl_row.pack_end(method_track, False, False, 0)
+        page.pack_start(ctrl_row, False, False, 0)
+
+        # Method-specific input / preview strip
+        self.xlr_input_stack = Gtk.Stack()
+        self.xlr_input_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.xlr_time_hint = label('', 'secondary', 'tnum')
+        self.xlr_input_stack.add_named(self.xlr_time_hint, 'time')
+
+        num_box = Gtk.Box(spacing=8)
+        num_box.pack_start(label('输入三数', 'secondary'), False, False, 0)
+        self.xlr_num_entries = []
+        for idx, placeholder in enumerate(('第一数', '第二数', '第三数')):
+            entry = Gtk.Entry()
+            entry.get_style_context().add_class('num-entry')
+            entry.get_style_context().add_class('mono')
+            entry.set_width_chars(7)
+            entry.set_max_length(6)
+            entry.set_placeholder_text(placeholder)
+            num_box.pack_start(entry, False, False, 0)
+            self.xlr_num_entries.append(entry)
+        self.xlr_input_stack.add_named(num_box, 'numbers')
+
+        self.xlr_rand_hint = label('点击下方「起一课」，由操作系统加密随机源独立抽取三数', 'secondary')
+        self.xlr_input_stack.add_named(self.xlr_rand_hint, 'random')
+        page.pack_start(self.xlr_input_stack, False, False, 0)
+
+        # Moment: Cairo Palace Board
+        board_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        board_wrap.set_name('xlr-board-wrap')
+        self.palace_board = PalaceBoard()
+        board_wrap.pack_start(self.palace_board, True, True, 0)
+        page.pack_start(board_wrap, True, True, 0)
+
+        # Three-step summary strip
+        summary_row = Gtk.Box(spacing=16)
+        self.xlr_step_labels = []
+        for idx, name in enumerate(('初传', '中传', '末传')):
+            lbl = label(f'{name} · 等待', 'muted', 'tnum')
+            summary_row.pack_start(lbl, True, True, 0)
+            self.xlr_step_labels.append(lbl)
+        page.pack_start(summary_row, False, False, 0)
+
+        page.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        actions = Gtk.Box(spacing=12)
+        self.xlr_cast_button = Gtk.Button(label='起一课')
+        self.xlr_cast_button.set_name('xlr-primary')
+        self.xlr_cast_button.connect('clicked', self.cast_xlr)
+        self.xlr_copy_button = Gtk.Button(label='复制给 AI')
+        self.xlr_copy_button.set_name('xlr-copy')
+        self.xlr_copy_button.connect('clicked', self.copy)
+        actions.pack_start(self.xlr_cast_button, True, True, 0)
+        actions.pack_start(self.xlr_copy_button, False, False, 0)
+        footer.pack_start(actions, False, False, 0)
+        self.xlr_rule_hint = label('', 'muted')
+        footer.pack_start(self.xlr_rule_hint, False, False, 0)
+        page.pack_start(footer, False, False, 0)
+
+        self.stack.add_named(page, 'xiaoliuren')
+
+    def _on_tab_toggled(self, tab_name, button):
+        if self._syncing_tabs or not button.get_active():
+            return
+        self.active_tab = tab_name
+        if self.current and self.current.get('kind', 'liuyao') != tab_name:
+            self.history.unselect_all()
+            self.current = None
+        self.render()
+
+    def _on_xlr_mode(self, mode, button):
+        if self._syncing_tabs or not button.get_active():
+            return
+        self.xlr_mode = mode
+        if self.current and self.current.get('kind') == 'xiaoliuren':
+            self.history.unselect_all()
+            self.current = None
+        self.render()
+
+    def _on_xlr_method(self, method, button):
+        if self._syncing_tabs or not button.get_active():
+            return
+        self.xlr_method = method
+        if self.current and self.current.get('kind') == 'xiaoliuren':
+            self.history.unselect_all()
+            self.current = None
         self.render()
 
     def reload_history(self):
@@ -551,9 +858,13 @@ class Window(Gtk.ApplicationWindow):
             box.pack_start(title, False, False, 0)
             meta = Gtk.Box(spacing=8)
             meta.pack_start(label(record['started'][:16].replace('T', ' '), 'muted', 'mono'), False, False, 0)
-            count = len(record['casts'])
-            state_text = '6/6' if count == 6 else f'{count}/6'
-            meta.pack_end(label(state_text, 'muted', 'mono', xalign=1), False, False, 0)
+            if record.get('kind') == 'xiaoliuren':
+                mode_tag = '九宫' if record['mode'] == 9 else '六宫'
+                state_text = f"{mode_tag}·{record['steps'][2]}"
+            else:
+                count = len(record['casts'])
+                state_text = f'六爻·{count}/6'
+            meta.pack_end(label(state_text, 'muted', 'tnum', xalign=1), False, False, 0)
             box.pack_start(meta, False, False, 0)
             row.add(box)
             self.history.add(row)
@@ -562,26 +873,63 @@ class Window(Gtk.ApplicationWindow):
     def select(self, _, row):
         if row:
             self.current = row.record
+            kind = self.current.get('kind', 'liuyao')
+            self._syncing_tabs = True
+            self.active_tab = kind
+            if kind == 'xiaoliuren':
+                self.tab_xlr.set_active(True)
+                self.xlr_mode = int(self.current['mode'])
+                self.xlr_method = self.current['method']
+                (self.xlr_mode_9 if self.xlr_mode == 9 else self.xlr_mode_6).set_active(True)
+                {'time': self.xlr_m_time, 'numbers': self.xlr_m_num, 'random': self.xlr_m_rand}[self.xlr_method].set_active(True)
+            else:
+                self.tab_liuyao.set_active(True)
+            self._syncing_tabs = False
             self.render()
-            self.status.set_text('已载入记录 · ' + ('可复制给 AI' if len(self.current['casts']) == 6 else '可继续抛币'))
+            if kind == 'xiaoliuren':
+                self.status.set_text('已载入小六壬记录 · 可复制给 AI')
+            else:
+                self.status.set_text('已载入记录 · ' + ('可复制给 AI' if len(self.current['casts']) == 6 else '可继续抛币'))
 
     def new(self, *_):
         self.history.unselect_all()
         self.current = None
-        self.question.set_text('')
-        self.render()
-        self.question.grab_focus()
-        self.status.set_text('新起一卦 · 之前的记录已保留在左侧')
+        if self.active_tab == 'xiaoliuren':
+            self.xlr_question.set_text('')
+            for entry in self.xlr_num_entries:
+                entry.set_text('')
+            self.render()
+            self.xlr_question.grab_focus()
+            self.status.set_text('新起一课 · 之前的记录已保留在左侧')
+        else:
+            self.question.set_text('')
+            self.render()
+            self.question.grab_focus()
+            self.status.set_text('新起一卦 · 之前的记录已保留在左侧')
 
     def render(self):
-        casts = self.current['casts'] if self.current else []
+        self.stack.set_visible_child_name(self.active_tab)
+        if self.active_tab == 'xiaoliuren':
+            self.subtitle.set_text('三步顺推落宫，保留原始记录')
+            self.new_button.set_label('＋ 新起一课')
+            self._render_xiaoliuren()
+        else:
+            self.subtitle.set_text('三枚硬币，六次成卦，保留原始记录')
+            self.new_button.set_label('＋ 新起一卦')
+            self._render_liuyao()
+        self.delete_button.set_sensitive(self.current is not None)
+        self.clear_button.set_sensitive(len(self.history.get_children()) > 0)
+
+    def _render_liuyao(self):
+        rec = self.current if (self.current and self.current.get('kind', 'liuyao') == 'liuyao') else None
+        casts = rec['casts'] if rec else []
         n = len(casts)
-        if self.current:
-            self.question.set_text(self.current['question'])
+        if rec:
+            self.question.set_text(rec['question'])
         self.question.set_editable(n == 0)
-        self.question.set_sensitive(n == 0 or self.current is not None)
+        self.question.set_sensitive(True)
         self.timestamp.set_text(
-            self.current['started'].replace('T', ' ') if self.current else '首次抛币时记录本地时间与时区'
+            rec['started'].replace('T', ' ') if rec else '首次抛币时记录本地时间与时区'
         )
         if casts:
             latest = casts[-1]
@@ -616,8 +964,59 @@ class Window(Gtk.ApplicationWindow):
         self.cast_button.set_sensitive(n < 6)
         self.cast_button.set_label('本卦已完成' if n == 6 else f'抛三枚硬币 · 第 {n + 1} 次')
         self.copy_button.set_sensitive(n == 6)
-        self.delete_button.set_sensitive(self.current is not None)
-        self.clear_button.set_sensitive(len(self.history.get_children()) > 0)
+
+    def _render_xiaoliuren(self):
+        rec = self.current if (self.current and self.current.get('kind') == 'xiaoliuren') else None
+        mode = int(rec['mode']) if rec else self.xlr_mode
+        method = rec['method'] if rec else self.xlr_method
+        self.xlr_input_stack.set_visible_child_name(method)
+
+        if rec:
+            self.xlr_question.set_text(rec['question'])
+            self.xlr_question.set_editable(False)
+            self.xlr_timestamp.set_text(rec['started'].replace('T', ' '))
+            if method == 'time':
+                nums = '、'.join(map(str, rec['numbers']))
+                self.xlr_time_hint.set_text(f"{rec.get('meta', '')} → 取数 {nums}")
+            elif method == 'numbers':
+                for entry, val in zip(self.xlr_num_entries, rec['numbers']):
+                    entry.set_text(str(val))
+                    entry.set_editable(False)
+            self.palace_board.set_state(mode, rec['steps'])
+            for idx, (title, lbl) in enumerate(zip(('初传', '中传', '末传'), self.xlr_step_labels)):
+                ctx = lbl.get_style_context()
+                ctx.remove_class('muted')
+                ctx.remove_class('secondary')
+                ctx.remove_class('moving-text')
+                lbl.set_text(f"{title}（{rec['numbers'][idx]}）· {rec['steps'][idx]}")
+                ctx.add_class('moving-text' if idx == 2 else 'secondary')
+            self.xlr_cast_button.set_sensitive(False)
+            self.xlr_cast_button.set_label('本课已完成')
+            self.xlr_copy_button.set_sensitive(True)
+        else:
+            self.xlr_question.set_editable(True)
+            self.xlr_timestamp.set_text('起课时记录本地时间与时区')
+            if method == 'time':
+                info = lunar_time_info(datetime.now().astimezone())
+                nums = '、'.join(map(str, info['numbers']))
+                self.xlr_time_hint.set_text(f"当前：{info['label']} → 取数 {nums}")
+            elif method == 'numbers':
+                for entry in self.xlr_num_entries:
+                    entry.set_editable(True)
+            self.palace_board.set_state(mode, None)
+            for title, lbl in zip(('初传', '中传', '末传'), self.xlr_step_labels):
+                ctx = lbl.get_style_context()
+                ctx.remove_class('secondary')
+                ctx.remove_class('moving-text')
+                ctx.add_class('muted')
+                lbl.set_text(f'{title} · 等待')
+            self.xlr_cast_button.set_sensitive(True)
+            self.xlr_cast_button.set_label('起一课')
+            self.xlr_copy_button.set_sensitive(False)
+
+        palaces = '、'.join(XLR_MODES[mode])
+        prefix = '九宫' if mode == 9 else '六宫'
+        self.xlr_rule_hint.set_text(f'{prefix}：{palaces} · 三步顺推，朱砂标末传')
 
     def confirm(self, title, detail, action_label):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
@@ -635,7 +1034,7 @@ class Window(Gtk.ApplicationWindow):
         if not self.current:
             return
         title = self.current['question'] or '未填写问题'
-        if not self.confirm('删除当前起卦记录？', f'将永久删除「{title}」，此操作不可撤销。', '删除'):
+        if not self.confirm('删除当前记录？', f'将永久删除「{title}」，此操作不可撤销。', '删除'):
             return
         try:
             self.store.delete(self.current['id'])
@@ -647,6 +1046,7 @@ class Window(Gtk.ApplicationWindow):
             else:
                 self.current = None
                 self.question.set_text('')
+                self.xlr_question.set_text('')
                 self.render()
                 self.status.set_text('已删除该条记录 · 当前无历史记录')
         except (OSError, sqlite3.Error) as exc:
@@ -656,13 +1056,14 @@ class Window(Gtk.ApplicationWindow):
         count = len(self.history.get_children())
         if count == 0:
             return
-        if not self.confirm('清空全部起卦记录？', f'将永久删除全部 {count} 条记录，此操作不可撤销。', '清空全部'):
+        if not self.confirm('清空全部记录？', f'将永久删除全部 {count} 条记录，此操作不可撤销。', '清空全部'):
             return
         try:
             deleted = self.store.clear()
             self.reload_history()
             self.current = None
             self.question.set_text('')
+            self.xlr_question.set_text('')
             self.render()
             self.status.set_text(f'已清空 {deleted} 条历史记录')
         except (OSError, sqlite3.Error) as exc:
@@ -670,7 +1071,8 @@ class Window(Gtk.ApplicationWindow):
 
     def cast(self, *_):
         try:
-            self.current = self.store.append(self.current, self.question.get_text(), toss())
+            rec = self.current if (self.current and self.current.get('kind', 'liuyao') == 'liuyao') else None
+            self.current = self.store.append(rec, self.question.get_text(), toss())
             self.reload_history()
             for row in self.history.get_children():
                 if row.record['id'] == self.current['id']:
@@ -681,8 +1083,36 @@ class Window(Gtk.ApplicationWindow):
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.status.set_text(f'保存失败，未确认本次结果：{exc}')
 
+    def cast_xlr(self, *_):
+        try:
+            numbers = None
+            if self.xlr_method == 'numbers':
+                raw = [e.get_text().strip() for e in self.xlr_num_entries]
+                if any(not s or not s.isdigit() or int(s) < 1 for s in raw):
+                    raise ValueError('请在三个输入框中填入正整数（≥ 1）')
+                numbers = [int(s) for s in raw]
+            self.current = self.store.add_xiaoliuren(
+                self.xlr_question.get_text(), self.xlr_mode, self.xlr_method, numbers=numbers
+            )
+            self.reload_history()
+            for row in self.history.get_children():
+                if row.record['id'] == self.current['id']:
+                    self.history.select_row(row)
+                    break
+            self.render()
+            self.status.set_text(f"小六壬已起课（{' → '.join(self.current['steps'])}）· 可复制给 AI")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.status.set_text(f'起课失败：{exc}')
+
     def copy(self, *_):
-        if self.current and len(self.current['casts']) == 6:
+        if not self.current:
+            return
+        if self.current.get('kind') == 'xiaoliuren':
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(export_text(self.current), -1)
+            clipboard.store()
+            self.status.set_text('已复制小六壬问题、宫制、三数与三传落宫结果')
+        elif len(self.current['casts']) == 6:
             clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
             clipboard.set_text(export_text(self.current), -1)
             clipboard.store()

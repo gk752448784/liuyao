@@ -1,10 +1,12 @@
 import itertools
-from datetime import datetime
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
-from core import Store, toss, export_text
+from core import Store, toss, export_text, compute_xiaoliuren
+from lunar import solar_to_lunar, shichen_index, lunar_time_info
 
 
 class CoreTests(unittest.TestCase):
@@ -64,6 +66,54 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(store.clear(), 2)
             self.assertEqual(store.records(), [])
             self.assertEqual(store.clear(), 0)
+            store.close()
+
+    def test_lunar_calendar_known_dates(self):
+        self.assertEqual(solar_to_lunar(date(2024, 2, 10)), (2024, 1, 1, False))
+        self.assertEqual(solar_to_lunar(date(2025, 1, 29)), (2025, 1, 1, False))
+        self.assertEqual(solar_to_lunar(date(2025, 7, 25)), (2025, 6, 1, True))
+        self.assertEqual(solar_to_lunar(date(2026, 2, 17)), (2026, 1, 1, False))
+        self.assertEqual(solar_to_lunar(date(2026, 11, 30)), (2026, 10, 22, False))
+        self.assertEqual(shichen_index(23), 1)
+        self.assertEqual(shichen_index(0), 1)
+        self.assertEqual(shichen_index(15), 9)
+        info = lunar_time_info(datetime(2026, 11, 30, 15, 14, tzinfo=timezone(timedelta(hours=8))))
+        self.assertEqual(info['numbers'], [10, 22, 9])
+        self.assertIn('十月廿二', info['label'])
+        self.assertIn('申时', info['label'])
+
+    def test_xiaoliuren_math_persistence_and_export(self):
+        self.assertEqual(compute_xiaoliuren([1, 1, 1], 6), ['大安', '大安', '大安'])
+        self.assertEqual(compute_xiaoliuren([3, 5, 2], 6), ['速喜', '大安', '留连'])
+        self.assertEqual(compute_xiaoliuren([7, 2, 2], 9), ['病符', '桃花', '天德'])
+        self.assertEqual(compute_xiaoliuren([9, 1, 1], 9), ['天德', '天德', '天德'])
+        with self.assertRaises(ValueError):
+            compute_xiaoliuren([0, 1, 1], 9)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'records.sqlite3'
+            # Simulate legacy DB without kind/payload columns
+            legacy = sqlite3.connect(str(path))
+            legacy.execute('CREATE TABLE records (id INTEGER PRIMARY KEY, question TEXT NOT NULL, started TEXT NOT NULL, casts TEXT NOT NULL)')
+            legacy.execute("INSERT INTO records VALUES (1, '旧六爻', '2026-11-30T10:00:00+08:00', '[[2,2,2]]')")
+            legacy.commit()
+            legacy.close()
+
+            store = Store(path)
+            dt = datetime(2026, 11, 30, 15, 14, tzinfo=timezone(timedelta(hours=8)))
+            r_time = store.add_xiaoliuren('出行顺利吗', 9, 'time', now=dt)
+            r_num = store.add_xiaoliuren('报数测试', 6, 'numbers', numbers=[3, 5, 2], now=dt)
+            r_rand = store.add_xiaoliuren('随机测试', 9, 'random', now=dt)
+            self.assertEqual(r_time['numbers'], [10, 22, 9])
+            self.assertEqual(r_num['steps'], ['速喜', '大安', '留连'])
+            self.assertEqual(len(r_rand['steps']), 3)
+            text = export_text(r_time)
+            self.assertIn('道家九宫小六壬', text)
+            self.assertIn('十月廿二', text)
+            self.assertIn('病符 → 桃花 → 天德', text)
+            records = store.records()
+            self.assertEqual(len(records), 4)
+            self.assertEqual(records[-1]['kind'], 'liuyao')
+            self.assertEqual(records[0]['kind'], 'xiaoliuren')
             store.close()
 
 

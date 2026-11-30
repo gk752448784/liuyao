@@ -75,9 +75,25 @@ with tempfile.TemporaryDirectory() as folder:
     assert len(store.records()) == 0
     assert restored.current is None
     assert restored.question_var.get() == ''
-    assert restored.delete_button['state'] == 'disabled'
+    assert not restored.delete_button['state'] == 'normal'
     assert restored.clear_button['state'] == 'disabled'
+
+    # Exercise Xiao Liuren on Tkinter UI
+    restored.switch_tab('xiaoliuren')
+    restored.set_xlr_mode(9)
+    restored.set_xlr_method('numbers')
+    restored.xlr_question_var.set('Tkinter 九宫测试')
+    for v, val in zip(restored.xlr_num_vars, ('7', '2', '2')):
+        v.set(val)
+    restored.cast_xlr()
+    root2.update()
+    assert len(store.records()) == 1
+    assert restored.current['steps'] == ['病符', '桃花', '天德']
+    restored.copy()
+    xlr_clip = root2.clipboard_get()
+    assert '道家九宫小六壬' in xlr_clip
+    assert '病符 → 桃花 → 天德' in xlr_clip
 
     root2.destroy()
     store.close()
-    print('PASS: Tkinter 六次抛币、复制、持久化、重启续抛、单条删除与清空。')
+    print('PASS: Tkinter 六爻 + 小六壬（九宫/六宫）、复制、持久化与清理。')

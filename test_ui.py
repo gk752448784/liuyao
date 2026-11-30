@@ -94,6 +94,31 @@ with tempfile.TemporaryDirectory() as folder:
     assert restored.question.get_text() == ''
     assert not restored.delete_button.get_sensitive()
     assert not restored.clear_button.get_sensitive()
+
+    # Exercise Xiao Liuren (9-palace numbers + 6-palace random + clipboard + screenshot)
+    restored.tab_xlr.set_active(True)
+    drain()
+    restored.xlr_m_num.set_active(True)
+    drain()
+    restored.xlr_question.set_text('今天下午出发是否顺利？')
+    for entry, val in zip(restored.xlr_num_entries, ('7', '2', '2')):
+        entry.set_text(val)
+    restored.xlr_cast_button.clicked()
+    drain()
+    assert len(store.records()) == 1
+    assert restored.current['kind'] == 'xiaoliuren'
+    assert restored.current['steps'] == ['病符', '桃花', '天德']
+    assert restored.xlr_copy_button.get_sensitive()
+    restored.xlr_copy_button.clicked()
+    xlr_clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+    assert '道家九宫小六壬' in xlr_clip
+    assert '病符 → 桃花 → 天德' in xlr_clip
+    loop2 = GLib.MainLoop()
+    GLib.timeout_add(150, lambda: (loop2.quit(), False)[1])
+    loop2.run()
+    pixbuf2 = Gdk.pixbuf_get_from_window(restored.get_window(), 0, 0, restored.get_allocated_width(), restored.get_allocated_height())
+    pixbuf2.savev('/tmp/liuyao-xlr.png', 'png', [], [])
+
     restored.destroy()
     store.close()
-    print('PASS: GTK 六次抛币、复制、历史切换、持久化、重启续抛、单条删除与清空。截图 /tmp/liuyao-ui.png')
+    print('PASS: GTK 六爻 + 小六壬（九宫/六宫）、复制、历史切换、持久化与清理。截图 /tmp/liuyao-ui.png, /tmp/liuyao-xlr.png')

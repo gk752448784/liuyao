@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""六爻 · 抛币记：cross-platform Tkinter UI for Windows .exe packaging."""
+"""六爻 · 抛币记：cross-platform Tkinter UI (Liuyao + Xiao Liuren 6/9-palace)."""
 import ctypes
+from datetime import datetime
 import os
 from pathlib import Path
 import sqlite3
 import sys
 import tkinter as tk
 from tkinter import messagebox
-from core import Store, toss, export_text, NAMES, POSITIONS
+from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
+from lunar import lunar_time_info
 
 
 COLORS = {
@@ -15,6 +17,7 @@ COLORS = {
     'panel': '#fdfbf7',
     'tray': '#f6f2ea',
     'well': '#efeae0',
+    'track': '#ebe5d9',
     'selected': '#fdfbf7',
     'hover': '#e8e2d6',
     'border': '#e3ddd2',
@@ -25,9 +28,10 @@ COLORS = {
     'primary': '#22382f',
     'primary_hover': '#2d4a3e',
     'primary_disabled': '#b8b1a5',
+    'hit_bg': '#eef3ef',
+    'final_bg': '#fbf2f0',
     'danger': '#9e3a2e',
     'danger_bg': '#f9ecea',
-    'danger_border': '#debcb7',
     'vermilion': '#a63d2f',
     'disabled_bg': '#f2eee6',
     'disabled_fg': '#a69e92',
@@ -97,29 +101,20 @@ class CoinTray(tk.Canvas):
                                  fill=COLORS['muted'], font=(self.font_family, 9))
                 continue
 
-            # Subtle shadow
             self.create_oval(cx - radius, cy - radius + 2, cx + radius, cy + radius + 2,
                              fill='#dfd8cc', outline='')
             if coin == 2:
-                fill = '#c49d5d'
-                inner = '#d4b277'
-                rim = '#7a592b'
-                caption = '字 · 2'
+                fill, inner, rim, caption = '#c49d5d', '#d4b277', '#7a592b', '字 · 2'
             else:
-                fill = '#a39074'
-                inner = '#b5a389'
-                rim = '#60503c'
-                caption = '背 · 3'
+                fill, inner, rim, caption = '#a39074', '#b5a389', '#60503c', '背 · 3'
 
             self.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
                              fill=fill, outline=rim, width=1.5)
             self.create_oval(cx - radius + 3, cy - radius + 3, cx + radius - 3, cy + radius - 3,
                              fill=inner, outline='#e7d9bf', width=1)
             if coin == 2:
-                self.create_text(cx, cy - 13, text='通', fill='#553a19',
-                                 font=(self.font_family, 7))
-                self.create_text(cx, cy + 13, text='宝', fill='#553a19',
-                                 font=(self.font_family, 7))
+                self.create_text(cx, cy - 13, text='通', fill='#553a19', font=(self.font_family, 7))
+                self.create_text(cx, cy + 13, text='宝', fill='#553a19', font=(self.font_family, 7))
             hole = 6
             self.create_rectangle(cx - hole, cy - hole, cx + hole, cy + hole,
                                   fill=COLORS['tray'], outline=rim, width=1.4)
@@ -149,8 +144,7 @@ class YaoBar(tk.Canvas):
         cy = 12
         bar_w = 88
         bar_h = 7
-        y0 = cy - bar_h / 2
-        y1 = cy + bar_h / 2
+        y0, y1 = cy - bar_h / 2, cy + bar_h / 2
 
         if self.value is None:
             self.create_line(0, cy, bar_w, cy, fill='#d6cfc3', width=2, dash=(4, 4))
@@ -177,12 +171,81 @@ class YaoBar(tk.Canvas):
                                  fill=COLORS['vermilion'], width=1.6)
 
 
+class PalaceBoard(tk.Canvas):
+    """Xiao Liuren 6-palace (3x2) or 9-palace (3x3) board on Tk Canvas."""
+
+    def __init__(self, master):
+        super().__init__(master, width=480, height=224, bg=COLORS['tray'],
+                         highlightthickness=0, bd=0)
+        self.mode = 9
+        self.steps = None
+        self.font_ui = ui_font()
+        self.font_mono = mono_font()
+        self.bind('<Configure>', lambda _e: self.redraw())
+        self.redraw()
+
+    def set_state(self, mode, steps=None):
+        self.mode = int(mode)
+        self.steps = list(steps) if steps else None
+        self.redraw()
+
+    def redraw(self):
+        self.delete('all')
+        width = max(self.winfo_width(), 420)
+        height = max(self.winfo_height(), 200)
+        palaces = XLR_MODES[self.mode]
+        cols = 3
+        rows = 3 if self.mode == 9 else 2
+        gap = 8
+        cell_w = (width - gap * (cols - 1)) / cols
+        cell_h = (height - gap * (rows - 1)) / rows
+
+        marks = {}
+        if self.steps:
+            for ch, palace in zip(('初', '中', '末'), self.steps):
+                marks.setdefault(palace, []).append(ch)
+
+        for idx, name in enumerate(palaces):
+            r, c = divmod(idx, cols)
+            x0 = c * (cell_w + gap)
+            y0 = r * (cell_h + gap)
+            x1, y1 = x0 + cell_w, y0 + cell_h
+            tags = marks.get(name, [])
+            is_final = '末' in tags
+            is_hit = bool(tags)
+
+            bg = COLORS['final_bg'] if is_final else (COLORS['hit_bg'] if is_hit else COLORS['panel'])
+            outline = COLORS['vermilion'] if is_final else (COLORS['primary'] if is_hit else COLORS['border'])
+            lw = 1.6 if is_final else (1.2 if is_hit else 1.0)
+            self.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill=bg, outline=outline, width=lw)
+
+            self.create_text(x0 + 12, y0 + 14, text=str(idx + 1), fill=COLORS['muted'],
+                             font=(self.font_mono, 8), anchor='nw')
+            fg = COLORS['vermilion'] if is_final else (COLORS['primary'] if is_hit else COLORS['text'])
+            self.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=name, fill=fg,
+                             font=(self.font_ui, 13, 'bold' if is_final else 'normal'))
+
+            if tags:
+                badge = '·'.join(tags)
+                badge_bg = COLORS['vermilion'] if is_final else COLORS['primary']
+                bw = 14 * len(tags) + 12
+                bx1 = x1 - 8
+                bx0 = bx1 - bw
+                by0, by1 = y0 + 8, y0 + 26
+                self.create_rectangle(bx0, by0, bx1, by1, fill=badge_bg, outline=badge_bg)
+                self.create_text((bx0 + bx1) / 2, (by0 + by1) / 2, text=badge,
+                                 fill=COLORS['panel'], font=(self.font_ui, 8))
+
+
 class LiuyaoApp:
     def __init__(self, root, store):
         self.root = root
         self.store = store
         self.current = None
         self.records_cache = []
+        self.active_tab = 'liuyao'
+        self.xlr_mode = 9
+        self.xlr_method = 'time'
         self.font_ui = ui_font()
         self.font_mono = mono_font()
 
@@ -194,13 +257,25 @@ class LiuyaoApp:
         outer = tk.Frame(self.root, bg=COLORS['bg'], padx=24, pady=24)
         outer.pack(fill='both', expand=True)
 
-        # Header
+        # Header with segmented mode switcher
         header = tk.Frame(outer, bg=COLORS['bg'])
         header.pack(fill='x', pady=(0, 16))
         tk.Label(header, text='六爻 · 抛币记', bg=COLORS['bg'], fg=COLORS['text'],
                  font=(self.font_ui, 18, 'bold')).pack(side='left')
-        tk.Label(header, text='三枚硬币，六次成卦，保留原始记录', bg=COLORS['bg'],
-                 fg=COLORS['secondary'], font=(self.font_ui, 10)).pack(side='left', padx=(16, 0), pady=(6, 0))
+        self.subtitle = tk.Label(header, text='三枚硬币，六次成卦，保留原始记录', bg=COLORS['bg'],
+                                 fg=COLORS['secondary'], font=(self.font_ui, 10))
+        self.subtitle.pack(side='left', padx=(16, 0), pady=(6, 0))
+
+        tab_track = tk.Frame(header, bg=COLORS['track'], highlightbackground=COLORS['border'],
+                             highlightthickness=1, padx=3, pady=3)
+        tab_track.pack(side='right')
+        self.tab_buttons = {}
+        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬')):
+            btn = tk.Button(tab_track, text=text, command=lambda k=key: self.switch_tab(k),
+                            relief='flat', bd=0, padx=14, pady=4, cursor='hand2',
+                            font=(self.font_ui, 10))
+            btn.pack(side='left', padx=1)
+            self.tab_buttons[key] = btn
 
         # Body: left sidebar + right workspace
         body = tk.Frame(outer, bg=COLORS['bg'])
@@ -222,13 +297,10 @@ class LiuyaoApp:
             sidebar, text='＋ 新起一卦', command=self.new,
             bg=COLORS['panel'], fg=COLORS['text'], activebackground=COLORS['hover'],
             activeforeground=COLORS['text'], relief='solid', bd=1,
-            highlightthickness=0, cursor='hand2', pady=6,
-            font=(self.font_ui, 10),
+            highlightthickness=0, cursor='hand2', pady=6, font=(self.font_ui, 10),
         )
-        self.new_button.configure(highlightbackground=COLORS['border_strong'])
         self.new_button.pack(fill='x', pady=(0, 12))
 
-        # Scrollable history well
         well = tk.Frame(sidebar, bg=COLORS['well'], highlightbackground=COLORS['border'],
                         highlightthickness=1, padx=4, pady=4)
         well.pack(fill='both', expand=True, pady=(0, 12))
@@ -240,50 +312,63 @@ class LiuyaoApp:
         self.history_canvas.configure(yscrollcommand=scrollbar.set)
         self.history_canvas.pack(side='left', fill='both', expand=True)
         scrollbar.pack(side='right', fill='y')
-
         self.history_inner.bind('<Configure>', lambda _e: self.history_canvas.configure(
             scrollregion=self.history_canvas.bbox('all')))
         self.history_canvas.bind('<Configure>', lambda e: self.history_canvas.itemconfigure(
             self.history_window, width=e.width))
 
-        # Sidebar bottom danger actions
         side_actions = tk.Frame(sidebar, bg=COLORS['bg'])
         side_actions.pack(fill='x')
         self.delete_button = tk.Button(
             side_actions, text='删除当前', command=self.delete_current,
             bg=COLORS['panel'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
             activeforeground=COLORS['danger'], disabledforeground=COLORS['disabled_fg'],
-            relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5,
-            font=(self.font_ui, 9),
+            relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5, font=(self.font_ui, 9),
         )
         self.clear_button = tk.Button(
             side_actions, text='清空全部', command=self.clear_all,
             bg=COLORS['panel'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
             activeforeground=COLORS['danger'], disabledforeground=COLORS['disabled_fg'],
-            relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5,
-            font=(self.font_ui, 9),
+            relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5, font=(self.font_ui, 9),
         )
         self.delete_button.pack(side='left', fill='x', expand=True, padx=(0, 4))
         self.clear_button.pack(side='left', fill='x', expand=True, padx=(4, 0))
 
-        # Main workspace card
-        panel = tk.Frame(body, bg=COLORS['panel'], highlightbackground=COLORS['border'],
-                         highlightthickness=1, padx=24, pady=24)
-        panel.pack(side='left', fill='both', expand=True)
+        # Right workspace card hosting both pages
+        self.panel = tk.Frame(body, bg=COLORS['panel'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=24, pady=24)
+        self.panel.pack(side='left', fill='both', expand=True)
 
-        # Question header & entry
-        q_head = tk.Frame(panel, bg=COLORS['panel'])
+        self._build_liuyao_page()
+        self._build_xlr_page()
+
+        self.status = tk.Label(outer, text='每次起卦自动保存，关闭后可继续',
+                               bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w')
+        self.status.pack(fill='x', pady=(12, 0))
+
+        self.reload_history()
+        if self.records_cache:
+            self.current = self.records_cache[0]
+            self.active_tab = self.current.get('kind', 'liuyao')
+            if self.active_tab == 'xiaoliuren':
+                self.xlr_mode = int(self.current['mode'])
+                self.xlr_method = self.current['method']
+            self.reload_history()
+        self.render()
+
+    def _build_liuyao_page(self):
+        self.liuyao_page = tk.Frame(self.panel, bg=COLORS['panel'])
+        q_head = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
         q_head.pack(fill='x', pady=(0, 8))
         tk.Label(q_head, text='所问事项', bg=COLORS['panel'], fg=COLORS['text'],
                  font=(self.font_ui, 11, 'bold')).pack(side='left')
         self.timestamp = tk.Label(q_head, text='首次抛币时记录本地时间与时区',
-                                  bg=COLORS['panel'], fg=COLORS['muted'],
-                                  font=(self.font_mono, 9))
+                                  bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_mono, 9))
         self.timestamp.pack(side='right')
 
         self.question_var = tk.StringVar()
         self.question = tk.Entry(
-            panel, textvariable=self.question_var,
+            self.liuyao_page, textvariable=self.question_var,
             bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
             readonlybackground=COLORS['tray'], relief='solid', bd=1,
             highlightthickness=1, highlightbackground=COLORS['border_strong'],
@@ -291,55 +376,47 @@ class LiuyaoApp:
         )
         self.question.pack(fill='x', ipady=6, pady=(0, 16))
 
-        # Moment 1: Bronze coin tray
-        tray = tk.Frame(panel, bg=COLORS['tray'], highlightbackground=COLORS['border'],
+        tray = tk.Frame(self.liuyao_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
                         highlightthickness=1, padx=16, pady=10)
         tray.pack(fill='x', pady=(0, 16))
         self.coin_tray = CoinTray(tray)
         self.coin_tray.pack(side='left')
         self.coins_summary = tk.Label(tray, text='准备抛币', bg=COLORS['tray'],
-                                      fg=COLORS['secondary'], justify='right',
-                                      font=(self.font_ui, 10))
+                                      fg=COLORS['secondary'], justify='right', font=(self.font_ui, 10))
         self.coins_summary.pack(side='right', padx=(12, 4))
 
-        # Moment 2: Hexagram ledger
-        ledger_head = tk.Frame(panel, bg=COLORS['panel'])
+        ledger_head = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
         ledger_head.pack(fill='x', pady=(0, 8))
-        self.progress = tk.Label(ledger_head, text='由下往上逐爻记录',
-                                 bg=COLORS['panel'], fg=COLORS['text'],
-                                 font=(self.font_ui, 11, 'bold'))
+        self.progress = tk.Label(ledger_head, text='由下往上逐爻记录', bg=COLORS['panel'],
+                                 fg=COLORS['text'], font=(self.font_ui, 11, 'bold'))
         self.progress.pack(side='left')
         self.progress_count = tk.Label(ledger_head, text='0 / 6', bg=COLORS['panel'],
                                        fg=COLORS['muted'], font=(self.font_mono, 9))
         self.progress_count.pack(side='right')
 
-        grid = tk.Frame(panel, bg=COLORS['panel'])
+        grid = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
         grid.pack(fill='both', expand=True, pady=(0, 12))
-        headers = [('爻位', 0), ('本卦', 1), ('变卦', 2), ('结果', 3)]
-        for text, col in headers:
+        for text, col in (('爻位', 0), ('本卦', 1), ('变卦', 2), ('结果', 3)):
             tk.Label(grid, text=text, bg=COLORS['panel'], fg=COLORS['muted'],
-                     font=(self.font_ui, 9), anchor='w').grid(
-                row=0, column=col, sticky='w', padx=(0, 20), pady=(0, 6))
+                     font=(self.font_ui, 9), anchor='w').grid(row=0, column=col, sticky='w', padx=(0, 20), pady=(0, 6))
 
         self.rows = {}
         for row_idx, i in enumerate(reversed(range(6)), 1):
-            pos = tk.Label(grid, text=POSITIONS[i], bg=COLORS['panel'],
-                           fg=COLORS['secondary'], font=(self.font_ui, 10), anchor='w')
+            pos = tk.Label(grid, text=POSITIONS[i], bg=COLORS['panel'], fg=COLORS['secondary'],
+                           font=(self.font_ui, 10), anchor='w')
             base_bar = YaoBar(grid, is_changed=False)
             changed_bar = YaoBar(grid, is_changed=True)
-            result = tk.Label(grid, text='等待', bg=COLORS['panel'],
-                              fg=COLORS['muted'], font=(self.font_ui, 10), anchor='w')
+            result = tk.Label(grid, text='等待', bg=COLORS['panel'], fg=COLORS['muted'],
+                              font=(self.font_ui, 10), anchor='w')
             pos.grid(row=row_idx, column=0, sticky='w', padx=(0, 20), pady=4)
             base_bar.grid(row=row_idx, column=1, sticky='w', padx=(0, 20), pady=4)
             changed_bar.grid(row=row_idx, column=2, sticky='w', padx=(0, 20), pady=4)
             result.grid(row=row_idx, column=3, sticky='w', pady=4)
             self.rows[i] = (pos, base_bar, changed_bar, result)
 
-        # Divider
-        tk.Frame(panel, bg=COLORS['border'], height=1).pack(fill='x', pady=(4, 16))
+        tk.Frame(self.liuyao_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(4, 16))
 
-        # Actions
-        actions = tk.Frame(panel, bg=COLORS['panel'])
+        actions = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
         actions.pack(fill='x', pady=(0, 8))
         self.cast_button = tk.Button(
             actions, text='抛三枚硬币 · 第 1 次', command=self.cast,
@@ -358,21 +435,145 @@ class LiuyaoApp:
         self.cast_button.pack(side='left', fill='x', expand=True, padx=(0, 12))
         self.copy_button.pack(side='right')
 
-        tk.Label(panel, text='字面 = 2，背面 = 3 · 6 老阴、9 老阳为动爻 · 初爻在下，上爻在上',
-                 bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9),
-                 anchor='w').pack(fill='x')
+        tk.Label(self.liuyao_page, text='字面 = 2，背面 = 3 · 6 老阴、9 老阳为动爻 · 初爻在下，上爻在上',
+                 bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w').pack(fill='x')
 
-        # Status line
-        self.status = tk.Label(outer, text='每次抛币自动保存，关闭后可继续',
-                               bg=COLORS['bg'], fg=COLORS['muted'],
-                               font=(self.font_ui, 9), anchor='w')
-        self.status.pack(fill='x', pady=(12, 0))
+    def _build_xlr_page(self):
+        self.xlr_page = tk.Frame(self.panel, bg=COLORS['panel'])
+        q_head = tk.Frame(self.xlr_page, bg=COLORS['panel'])
+        q_head.pack(fill='x', pady=(0, 8))
+        tk.Label(q_head, text='所问事项', bg=COLORS['panel'], fg=COLORS['text'],
+                 font=(self.font_ui, 11, 'bold')).pack(side='left')
+        self.xlr_timestamp = tk.Label(q_head, text='起课时记录本地时间与时区',
+                                      bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_mono, 9))
+        self.xlr_timestamp.pack(side='right')
 
-        self.reload_history()
-        if self.records_cache:
-            self.current = self.records_cache[0]
+        self.xlr_question_var = tk.StringVar()
+        self.xlr_question = tk.Entry(
+            self.xlr_page, textvariable=self.xlr_question_var,
+            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
+            readonlybackground=COLORS['tray'], relief='solid', bd=1,
+            highlightthickness=1, highlightbackground=COLORS['border_strong'],
+            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
+        )
+        self.xlr_question.pack(fill='x', ipady=6, pady=(0, 12))
+
+        # Controls row: palace mode + method
+        ctrl_row = tk.Frame(self.xlr_page, bg=COLORS['panel'])
+        ctrl_row.pack(fill='x', pady=(0, 12))
+
+        mode_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=3, pady=3)
+        mode_track.pack(side='left')
+        self.xlr_mode_buttons = {}
+        for m, text in ((9, '九宫'), (6, '六宫')):
+            btn = tk.Button(mode_track, text=text, command=lambda v=m: self.set_xlr_mode(v),
+                            relief='flat', bd=0, padx=12, pady=3, cursor='hand2', font=(self.font_ui, 9))
+            btn.pack(side='left', padx=1)
+            self.xlr_mode_buttons[m] = btn
+
+        method_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
+                                highlightthickness=1, padx=3, pady=3)
+        method_track.pack(side='right')
+        self.xlr_method_buttons = {}
+        for k, text in (('time', '时间起课'), ('numbers', '报数起课'), ('random', '随机起课')):
+            btn = tk.Button(method_track, text=text, command=lambda v=k: self.set_xlr_method(v),
+                            relief='flat', bd=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 9))
+            btn.pack(side='left', padx=1)
+            self.xlr_method_buttons[k] = btn
+
+        # Method-specific input bar
+        self.xlr_context = tk.Frame(self.xlr_page, bg=COLORS['panel'], height=32)
+        self.xlr_context.pack(fill='x', pady=(0, 12))
+        self.xlr_time_hint = tk.Label(self.xlr_context, text='', bg=COLORS['panel'],
+                                      fg=COLORS['secondary'], font=(self.font_ui, 9), anchor='w')
+        self.xlr_rand_hint = tk.Label(self.xlr_context, text='点击下方「起一课」，由操作系统加密随机源独立抽取三数',
+                                      bg=COLORS['panel'], fg=COLORS['secondary'], font=(self.font_ui, 9), anchor='w')
+        self.xlr_num_frame = tk.Frame(self.xlr_context, bg=COLORS['panel'])
+        tk.Label(self.xlr_num_frame, text='输入三数', bg=COLORS['panel'], fg=COLORS['secondary'],
+                 font=(self.font_ui, 9)).pack(side='left', padx=(0, 8))
+        self.xlr_num_vars = [tk.StringVar(), tk.StringVar(), tk.StringVar()]
+        self.xlr_num_entries = []
+        for var in self.xlr_num_vars:
+            e = tk.Entry(self.xlr_num_frame, textvariable=var, width=8,
+                         bg=COLORS['panel'], fg=COLORS['text'], readonlybackground=COLORS['tray'],
+                         relief='solid', bd=1, highlightthickness=1,
+                         highlightbackground=COLORS['border_strong'], highlightcolor=COLORS['primary'],
+                         font=(self.font_mono, 10))
+            e.pack(side='left', padx=(0, 8), ipady=2)
+            self.xlr_num_entries.append(e)
+
+        # Moment: Palace Board
+        board_wrap = tk.Frame(self.xlr_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=12, pady=12)
+        board_wrap.pack(fill='both', expand=True, pady=(0, 12))
+        self.palace_board = PalaceBoard(board_wrap)
+        self.palace_board.pack(fill='both', expand=True)
+
+        # Summary strip
+        summary = tk.Frame(self.xlr_page, bg=COLORS['panel'])
+        summary.pack(fill='x', pady=(0, 12))
+        self.xlr_step_labels = []
+        for title in ('初传', '中传', '末传'):
+            lbl = tk.Label(summary, text=f'{title} · 等待', bg=COLORS['panel'],
+                           fg=COLORS['muted'], font=(self.font_ui, 10), anchor='w')
+            lbl.pack(side='left', fill='x', expand=True)
+            self.xlr_step_labels.append(lbl)
+
+        tk.Frame(self.xlr_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(0, 16))
+
+        actions = tk.Frame(self.xlr_page, bg=COLORS['panel'])
+        actions.pack(fill='x', pady=(0, 8))
+        self.xlr_cast_button = tk.Button(
+            actions, text='起一课', command=self.cast_xlr,
+            bg=COLORS['primary'], fg=COLORS['panel'],
+            activebackground=COLORS['primary_hover'], activeforeground=COLORS['panel'],
+            disabledforeground=COLORS['panel'], relief='flat', bd=0,
+            cursor='hand2', pady=10, font=(self.font_ui, 11, 'bold'),
+        )
+        self.xlr_copy_button = tk.Button(
+            actions, text='复制给 AI', command=self.copy,
+            bg=COLORS['panel'], fg=COLORS['text'],
+            activebackground=COLORS['hover'], activeforeground=COLORS['text'],
+            disabledforeground=COLORS['disabled_fg'], relief='solid', bd=1,
+            cursor='hand2', padx=16, pady=10, font=(self.font_ui, 10),
+        )
+        self.xlr_cast_button.pack(side='left', fill='x', expand=True, padx=(0, 12))
+        self.xlr_copy_button.pack(side='right')
+
+        self.xlr_rule_hint = tk.Label(self.xlr_page, text='', bg=COLORS['panel'],
+                                      fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w')
+        self.xlr_rule_hint.pack(fill='x')
+
+    def switch_tab(self, tab):
+        if self.active_tab == tab:
+            return
+        self.active_tab = tab
+        if self.current and self.current.get('kind', 'liuyao') != tab:
+            self.current = None
             self.reload_history()
         self.render()
+
+    def set_xlr_mode(self, mode):
+        self.xlr_mode = int(mode)
+        if self.current and self.current.get('kind') == 'xiaoliuren':
+            self.current = None
+            self.reload_history()
+        self.render()
+
+    def set_xlr_method(self, method):
+        self.xlr_method = method
+        if self.current and self.current.get('kind') == 'xiaoliuren':
+            self.current = None
+            self.reload_history()
+        self.render()
+
+    def _style_seg(self, buttons, active_key):
+        for key, btn in buttons.items():
+            if key == active_key:
+                btn.configure(bg=COLORS['panel'], fg=COLORS['text'], font=(self.font_ui, 9, 'bold'))
+            else:
+                btn.configure(bg=COLORS['track'], fg=COLORS['secondary'], font=(self.font_ui, 9, 'normal'))
 
     def reload_history(self):
         for child in self.history_inner.winfo_children():
@@ -400,45 +601,90 @@ class LiuyaoApp:
             time_lbl = tk.Label(meta, text=record['started'][:16].replace('T', ' '),
                                 bg=bg, fg=COLORS['muted'], font=(self.font_mono, 8))
             time_lbl.pack(side='left')
-            count = len(record['casts'])
-            state_lbl = tk.Label(meta, text=f'{count}/6', bg=bg, fg=COLORS['muted'],
-                                 font=(self.font_mono, 8))
+            if record.get('kind') == 'xiaoliuren':
+                mode_tag = '九宫' if record['mode'] == 9 else '六宫'
+                state_text = f"{mode_tag}·{record['steps'][2]}"
+            else:
+                state_text = f"六爻·{len(record['casts'])}/6"
+            state_lbl = tk.Label(meta, text=state_text, bg=bg, fg=COLORS['muted'],
+                                 font=(self.font_ui, 8))
             state_lbl.pack(side='right')
 
-            def bind_select(widget, rec=record):
-                widget.bind('<Button-1>', lambda _e, r=rec: self.select_record(r))
-
             for w in (card, title_lbl, meta, time_lbl, state_lbl):
-                bind_select(w)
+                w.bind('<Button-1>', lambda _e, r=record: self.select_record(r))
 
     def select_record(self, record):
         self.current = record
+        kind = record.get('kind', 'liuyao')
+        self.active_tab = kind
+        if kind == 'xiaoliuren':
+            self.xlr_mode = int(record['mode'])
+            self.xlr_method = record['method']
         self.reload_history()
         self.render()
-        self.status.configure(text='已载入记录 · ' + ('可复制给 AI' if len(record['casts']) == 6 else '可继续抛币'))
+        if kind == 'xiaoliuren':
+            self.status.configure(text='已载入小六壬记录 · 可复制给 AI')
+        else:
+            self.status.configure(text='已载入记录 · ' + ('可复制给 AI' if len(record['casts']) == 6 else '可继续抛币'))
 
     def new(self):
         self.current = None
-        self.question.configure(state='normal')
-        self.question_var.set('')
         self.reload_history()
-        self.render()
-        self.question.focus_set()
-        self.status.configure(text='新起一卦 · 之前的记录已保留在左侧')
+        if self.active_tab == 'xiaoliuren':
+            self.xlr_question.configure(state='normal')
+            self.xlr_question_var.set('')
+            for e, v in zip(self.xlr_num_entries, self.xlr_num_vars):
+                e.configure(state='normal')
+                v.set('')
+            self.render()
+            self.xlr_question.focus_set()
+            self.status.configure(text='新起一课 · 之前的记录已保留在左侧')
+        else:
+            self.question.configure(state='normal')
+            self.question_var.set('')
+            self.render()
+            self.question.focus_set()
+            self.status.configure(text='新起一卦 · 之前的记录已保留在左侧')
 
     def render(self):
-        casts = self.current['casts'] if self.current else []
+        self._style_seg(self.tab_buttons, self.active_tab)
+        self.liuyao_page.pack_forget()
+        self.xlr_page.pack_forget()
+        if self.active_tab == 'xiaoliuren':
+            self.xlr_page.pack(fill='both', expand=True)
+            self.subtitle.configure(text='三步顺推落宫，保留原始记录')
+            self.new_button.configure(text='＋ 新起一课')
+            self._render_xiaoliuren()
+        else:
+            self.liuyao_page.pack(fill='both', expand=True)
+            self.subtitle.configure(text='三枚硬币，六次成卦，保留原始记录')
+            self.new_button.configure(text='＋ 新起一卦')
+            self._render_liuyao()
+
+        has_current = self.current is not None
+        has_any = len(self.records_cache) > 0
+        self.delete_button.configure(
+            state='normal' if has_current else 'disabled',
+            bg=COLORS['panel'] if has_current else COLORS['disabled_bg'],
+        )
+        self.clear_button.configure(
+            state='normal' if has_any else 'disabled',
+            bg=COLORS['panel'] if has_any else COLORS['disabled_bg'],
+        )
+
+    def _render_liuyao(self):
+        rec = self.current if (self.current and self.current.get('kind', 'liuyao') == 'liuyao') else None
+        casts = rec['casts'] if rec else []
         n = len(casts)
         self.question.configure(state='normal')
-        if self.current:
-            self.question_var.set(self.current['question'])
+        if rec:
+            self.question_var.set(rec['question'])
         if n > 0:
             self.question.configure(state='readonly')
 
         self.timestamp.configure(
-            text=self.current['started'].replace('T', ' ') if self.current else '首次抛币时记录本地时间与时区'
+            text=rec['started'].replace('T', ' ') if rec else '首次抛币时记录本地时间与时区'
         )
-
         if casts:
             latest = casts[-1]
             total = sum(latest)
@@ -473,21 +719,68 @@ class LiuyaoApp:
         else:
             self.cast_button.configure(state='disabled', bg=COLORS['primary_disabled'],
                                        text='本卦已完成')
-
         self.copy_button.configure(
             state='normal' if n == 6 else 'disabled',
             bg=COLORS['panel'] if n == 6 else COLORS['disabled_bg'],
         )
-        has_current = self.current is not None
-        has_any = len(self.records_cache) > 0
-        self.delete_button.configure(
-            state='normal' if has_current else 'disabled',
-            bg=COLORS['panel'] if has_current else COLORS['disabled_bg'],
-        )
-        self.clear_button.configure(
-            state='normal' if has_any else 'disabled',
-            bg=COLORS['panel'] if has_any else COLORS['disabled_bg'],
-        )
+
+    def _render_xiaoliuren(self):
+        rec = self.current if (self.current and self.current.get('kind') == 'xiaoliuren') else None
+        mode = int(rec['mode']) if rec else self.xlr_mode
+        method = rec['method'] if rec else self.xlr_method
+        self._style_seg(self.xlr_mode_buttons, mode)
+        self._style_seg(self.xlr_method_buttons, method)
+
+        for w in (self.xlr_time_hint, self.xlr_num_frame, self.xlr_rand_hint):
+            w.pack_forget()
+        if method == 'time':
+            self.xlr_time_hint.pack(fill='x')
+        elif method == 'numbers':
+            self.xlr_num_frame.pack(fill='x')
+        else:
+            self.xlr_rand_hint.pack(fill='x')
+
+        if rec:
+            self.xlr_question.configure(state='normal')
+            self.xlr_question_var.set(rec['question'])
+            self.xlr_question.configure(state='readonly')
+            self.xlr_timestamp.configure(text=rec['started'].replace('T', ' '))
+            if method == 'time':
+                nums = '、'.join(map(str, rec['numbers']))
+                self.xlr_time_hint.configure(text=f"{rec.get('meta', '')} → 取数 {nums}")
+            elif method == 'numbers':
+                for e, v, val in zip(self.xlr_num_entries, self.xlr_num_vars, rec['numbers']):
+                    e.configure(state='normal')
+                    v.set(str(val))
+                    e.configure(state='readonly')
+            self.palace_board.set_state(mode, rec['steps'])
+            for idx, (title, lbl) in enumerate(zip(('初传', '中传', '末传'), self.xlr_step_labels)):
+                lbl.configure(
+                    text=f"{title}（{rec['numbers'][idx]}）· {rec['steps'][idx]}",
+                    fg=COLORS['vermilion'] if idx == 2 else COLORS['secondary'],
+                    font=(self.font_ui, 10, 'bold' if idx == 2 else 'normal'),
+                )
+            self.xlr_cast_button.configure(state='disabled', bg=COLORS['primary_disabled'], text='本课已完成')
+            self.xlr_copy_button.configure(state='normal', bg=COLORS['panel'])
+        else:
+            self.xlr_question.configure(state='normal')
+            self.xlr_timestamp.configure(text='起课时记录本地时间与时区')
+            if method == 'time':
+                info = lunar_time_info(datetime.now().astimezone())
+                nums = '、'.join(map(str, info['numbers']))
+                self.xlr_time_hint.configure(text=f"当前：{info['label']} → 取数 {nums}")
+            elif method == 'numbers':
+                for e in self.xlr_num_entries:
+                    e.configure(state='normal')
+            self.palace_board.set_state(mode, None)
+            for title, lbl in zip(('初传', '中传', '末传'), self.xlr_step_labels):
+                lbl.configure(text=f'{title} · 等待', fg=COLORS['muted'], font=(self.font_ui, 10))
+            self.xlr_cast_button.configure(state='normal', bg=COLORS['primary'], text='起一课')
+            self.xlr_copy_button.configure(state='disabled', bg=COLORS['disabled_bg'])
+
+        palaces = '、'.join(XLR_MODES[mode])
+        prefix = '九宫' if mode == 9 else '六宫'
+        self.xlr_rule_hint.configure(text=f'{prefix}：{palaces} · 三步顺推，朱砂标末传')
 
     def confirm(self, title, detail):
         return messagebox.askokcancel(title, detail, icon='warning',
@@ -497,20 +790,20 @@ class LiuyaoApp:
         if not self.current:
             return
         title = self.current['question'] or '未填写问题'
-        if not self.confirm('删除当前起卦记录？', f'将永久删除「{title}」，此操作不可撤销。'):
+        if not self.confirm('删除当前记录？', f'将永久删除「{title}」，此操作不可撤销。'):
             return
         try:
             self.store.delete(self.current['id'])
             self.current = None
             self.reload_history()
             if self.records_cache:
-                self.current = self.records_cache[0]
-                self.reload_history()
-                self.render()
+                self.select_record(self.records_cache[0])
                 self.status.configure(text='已删除该条记录')
             else:
                 self.question.configure(state='normal')
                 self.question_var.set('')
+                self.xlr_question.configure(state='normal')
+                self.xlr_question_var.set('')
                 self.render()
                 self.status.configure(text='已删除该条记录 · 当前无历史记录')
         except (OSError, sqlite3.Error) as exc:
@@ -520,7 +813,7 @@ class LiuyaoApp:
         count = len(self.records_cache)
         if count == 0:
             return
-        if not self.confirm('清空全部起卦记录？', f'将永久删除全部 {count} 条记录，此操作不可撤销。'):
+        if not self.confirm('清空全部记录？', f'将永久删除全部 {count} 条记录，此操作不可撤销。'):
             return
         try:
             deleted = self.store.clear()
@@ -528,6 +821,8 @@ class LiuyaoApp:
             self.reload_history()
             self.question.configure(state='normal')
             self.question_var.set('')
+            self.xlr_question.configure(state='normal')
+            self.xlr_question_var.set('')
             self.render()
             self.status.configure(text=f'已清空 {deleted} 条历史记录')
         except (OSError, sqlite3.Error) as exc:
@@ -535,8 +830,8 @@ class LiuyaoApp:
 
     def cast(self):
         try:
-            question_text = self.question_var.get()[:500]
-            self.current = self.store.append(self.current, question_text, toss())
+            rec = self.current if (self.current and self.current.get('kind', 'liuyao') == 'liuyao') else None
+            self.current = self.store.append(rec, self.question_var.get()[:500], toss())
             self.reload_history()
             self.render()
             self.status.configure(
@@ -545,8 +840,32 @@ class LiuyaoApp:
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.status.configure(text=f'保存失败，未确认本次结果：{exc}')
 
+    def cast_xlr(self):
+        try:
+            numbers = None
+            if self.xlr_method == 'numbers':
+                raw = [v.get().strip() for v in self.xlr_num_vars]
+                if any(not s or not s.isdigit() or int(s) < 1 for s in raw):
+                    raise ValueError('请在三个输入框中填入正整数（≥ 1）')
+                numbers = [int(s) for s in raw]
+            self.current = self.store.add_xiaoliuren(
+                self.xlr_question_var.get()[:500], self.xlr_mode, self.xlr_method, numbers=numbers
+            )
+            self.reload_history()
+            self.render()
+            self.status.configure(text=f"小六壬已起课（{' → '.join(self.current['steps'])}）· 可复制给 AI")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.status.configure(text=f'起课失败：{exc}')
+
     def copy(self):
-        if self.current and len(self.current['casts']) == 6:
+        if not self.current:
+            return
+        if self.current.get('kind') == 'xiaoliuren':
+            self.root.clipboard_clear()
+            self.root.clipboard_append(export_text(self.current))
+            self.root.update()
+            self.status.configure(text='已复制小六壬问题、宫制、三数与三传落宫结果')
+        elif len(self.current['casts']) == 6:
             self.root.clipboard_clear()
             self.root.clipboard_append(export_text(self.current))
             self.root.update()
