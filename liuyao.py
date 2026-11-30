@@ -181,6 +181,43 @@ entry selection {
     padding: 4px 10px;
     min-height: 20px;
 }
+combobox button.combo {
+    background-image: none;
+    background-color: #fdfbf7;
+    color: #1f1b16;
+    border: 1px solid rgba(31, 27, 22, 0.14);
+    border-radius: 8px;
+    padding: 4px 10px;
+}
+combobox button.combo:hover {
+    background-color: #f2ede3;
+}
+combobox button.combo:disabled {
+    background-color: #f2eee6;
+    color: #7a7064;
+}
+menu, .popup menu {
+    background-image: none;
+    background-color: #fdfbf7;
+    color: #1f1b16;
+    border: 1px solid rgba(31, 27, 22, 0.14);
+    border-radius: 8px;
+    padding: 4px;
+}
+menuitem {
+    background-image: none;
+    background-color: transparent;
+    color: #1f1b16;
+    border-radius: 5px;
+    padding: 6px 12px;
+}
+menuitem:hover {
+    background-color: #efeae0;
+    color: #1f1b16;
+}
+menuitem label {
+    color: #1f1b16;
+}
 button {
     background-image: none;
     background-color: #fdfbf7;
