@@ -1,0 +1,99 @@
+"""Exercise actual GTK button signals, clipboard and record restoration."""
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GLib
+from core import Store
+from liuyao import Window, CSS
+
+
+def drain():
+    while Gtk.events_pending():
+        Gtk.main_iteration_do(False)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    app = Gtk.Application(application_id='local.tools.liuyao.test')
+    app.register(None)
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, 600)
+    path = Path(folder) / 'records.sqlite3'
+    store = Store(path)
+    window = Window(app, store)
+    window.show_all()
+    drain()
+    assert not window.copy_button.get_sensitive()
+    assert not window.delete_button.get_sensitive()
+    assert not window.clear_button.get_sensitive()
+    window.question.set_text('未来三个月，学习计划进展如何？')
+    outcomes = [[2, 2, 2], [3, 3, 3], [2, 2, 3], [2, 3, 3], [3, 3, 3], [2, 2, 2]]
+    with patch('liuyao.toss', side_effect=outcomes):
+        for _ in range(6):
+            window.cast_button.clicked()
+            drain()
+    assert not window.cast_button.get_sensitive()
+    assert not window.question.get_editable()
+    assert window.copy_button.get_sensitive()
+    assert len(store.records()) == 1
+    window.copy_button.clicked()
+    clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+    assert '6、9、7、8、9、6' in clipboard
+    assert '未来三个月' in clipboard
+    assert window.rows[0][3].get_text() == '6 · 老阴 · 动爻'
+    assert window.rows[5][3].get_text() == '6 · 老阴 · 动爻'
+    loop = GLib.MainLoop()
+    GLib.timeout_add(150, lambda: (loop.quit(), False)[1])
+    loop.run()
+    pixbuf = Gdk.pixbuf_get_from_window(window.get_window(), 0, 0, window.get_allocated_width(), window.get_allocated_height())
+    pixbuf.savev('/tmp/liuyao-ui.png', 'png', [], [])
+    window.new()
+    window.question.set_text('未完成恢复测试')
+    window.cast_button.clicked()
+    assert len(store.records()) == 2
+    window.history.select_row(window.history.get_row_at_index(1))
+    assert len(window.current['casts']) == 6
+    window.destroy()
+    store.close()
+    store = Store(path)
+    restored = Window(app, store)
+    restored.show_all()
+    drain()
+    assert restored.question.get_text() == '未完成恢复测试'
+    assert len(restored.current['casts']) == 1
+    assert restored.cast_button.get_sensitive()
+    restored.cast_button.clicked()
+    assert len(restored.current['casts']) == 2
+    assert restored.delete_button.get_sensitive()
+    assert restored.clear_button.get_sensitive()
+    restored.new()
+    assert not restored.delete_button.get_sensitive()
+    assert restored.clear_button.get_sensitive()
+    restored.history.select_row(restored.history.get_row_at_index(0))
+    drain()
+    with patch.object(restored, 'confirm', return_value=False):
+        restored.delete_button.clicked()
+        drain()
+    assert len(store.records()) == 2
+    with patch.object(restored, 'confirm', return_value=True):
+        restored.delete_button.clicked()
+        drain()
+    assert len(store.records()) == 1
+    assert restored.question.get_text() == '未来三个月，学习计划进展如何？'
+    with patch.object(restored, 'confirm', return_value=False):
+        restored.clear_button.clicked()
+        drain()
+    assert len(store.records()) == 1
+    with patch.object(restored, 'confirm', return_value=True):
+        restored.clear_button.clicked()
+        drain()
+    assert len(store.records()) == 0
+    assert restored.current is None
+    assert restored.question.get_text() == ''
+    assert not restored.delete_button.get_sensitive()
+    assert not restored.clear_button.get_sensitive()
+    restored.destroy()
+    store.close()
+    print('PASS: GTK 六次抛币、复制、历史切换、持久化、重启续抛、单条删除与清空。截图 /tmp/liuyao-ui.png')

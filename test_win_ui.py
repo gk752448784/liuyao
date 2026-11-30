@@ -1,0 +1,83 @@
+"""Exercise Tkinter UI buttons, clipboard, persistence, delete and clear."""
+from pathlib import Path
+import tempfile
+import tkinter as tk
+from unittest.mock import patch
+from core import Store
+from liuyao_win import LiuyaoApp
+
+
+with tempfile.TemporaryDirectory() as folder:
+    root = tk.Tk()
+    path = Path(folder) / 'records.sqlite3'
+    store = Store(path)
+    app = LiuyaoApp(root, store)
+    root.update()
+
+    assert app.copy_button['state'] == 'disabled'
+    assert app.delete_button['state'] == 'disabled'
+    assert app.clear_button['state'] == 'disabled'
+
+    app.question_var.set('未来三个月，学习计划进展如何？')
+    outcomes = [[2, 2, 2], [3, 3, 3], [2, 2, 3], [2, 3, 3], [3, 3, 3], [2, 2, 2]]
+    with patch('liuyao_win.toss', side_effect=outcomes):
+        for _ in range(6):
+            app.cast()
+            root.update()
+
+    assert app.cast_button['state'] == 'disabled'
+    assert app.question['state'] == 'readonly'
+    assert app.copy_button['state'] == 'normal'
+    assert len(store.records()) == 1
+    assert app.rows[0][3]['text'] == '6 · 老阴 · 动爻'
+    assert app.rows[5][3]['text'] == '6 · 老阴 · 动爻'
+
+    app.copy()
+    clipboard = root.clipboard_get()
+    assert '6、9、7、8、9、6' in clipboard
+    assert '未来三个月' in clipboard
+
+    app.new()
+    assert app.delete_button['state'] == 'disabled'
+    assert app.clear_button['state'] == 'normal'
+    app.question_var.set('未完成恢复测试')
+    app.cast()
+    assert len(store.records()) == 2
+    root.destroy()
+    store.close()
+
+    # Restart and verify restoration + delete + clear
+    root2 = tk.Tk()
+    store = Store(path)
+    restored = LiuyaoApp(root2, store)
+    root2.update()
+    assert restored.question_var.get() == '未完成恢复测试'
+    assert len(restored.current['casts']) == 1
+    assert restored.cast_button['state'] == 'normal'
+    restored.cast()
+    assert len(restored.current['casts']) == 2
+
+    with patch.object(restored, 'confirm', return_value=False):
+        restored.delete_current()
+    assert len(store.records()) == 2
+
+    with patch.object(restored, 'confirm', return_value=True):
+        restored.delete_current()
+    assert len(store.records()) == 1
+    assert restored.question_var.get() == '未来三个月，学习计划进展如何？'
+
+    with patch.object(restored, 'confirm', return_value=False):
+        restored.clear_all()
+    assert len(store.records()) == 1
+
+    with patch.object(restored, 'confirm', return_value=True):
+        restored.clear_all()
+    assert len(store.records()) == 0
+    assert restored.current is None
+    assert restored.question_var.get() == ''
+    assert restored.delete_button['state'] == 'disabled'
+    assert restored.clear_button['state'] == 'disabled'
+
+    root2.destroy()
+    store.close()
+    print('PASS: Tkinter 六次抛币、复制、持久化、重启续抛、单条删除与清空。')
