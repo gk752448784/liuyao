@@ -15,33 +15,38 @@ from lunar import lunar_time_info, SHICHEN_NAMES
 
 
 COLORS = {
-    'bg': '#f6f3ec',
-    'panel': '#fdfbf7',
-    'tray': '#f6f2ea',
-    'well': '#efeae0',
-    'track': '#ebe5d9',
-    'selected': '#fdfbf7',
-    'hover': '#e8e2d6',
-    'border': '#e3ddd2',
-    'border_strong': '#cfc7b9',
-    'text': '#1f1b16',
-    'secondary': '#5c5347',
-    'muted': '#7a7064',
-    'primary': '#22382f',
-    'primary_hover': '#2d4a3e',
-    'primary_disabled': '#b8b1a5',
-    'hit_bg': '#eef3ef',
-    'final_bg': '#fbf2f0',
-    'danger': '#9e3a2e',
-    'danger_bg': '#f9ecea',
-    'vermilion': '#a63d2f',
-    'disabled_bg': '#f2eee6',
-    'disabled_fg': '#a69e92',
+    'bg': '#f2ece0',
+    'panel': '#f6f1e6',
+    'tray': '#f6f1e6',
+    'well': '#f2ece0',
+    'track': '#f2ece0',
+    'selected': '#f6f1e6',
+    'hover': '#eae3d4',
+    'border': '#d8d2c5',
+    'border_strong': '#4e5350',
+    'ink_outer': '#2c302e',
+    'text': '#1c1f1e',
+    'secondary': '#4e5350',
+    'muted': '#7e837e',
+    'primary': '#1c1f1e',
+    'primary_hover': '#2f3432',
+    'primary_disabled': '#a8aba6',
+    'hit_bg': '#edf0ed',
+    'final_bg': '#f8eeec',
+    'danger': '#a22c24',
+    'danger_bg': '#f6e7e5',
+    'vermilion': '#a22c24',
+    'disabled_bg': '#ece6da',
+    'disabled_fg': '#9ea29d',
 }
 
 
 def ui_font():
-    return 'Microsoft YaHei UI' if sys.platform == 'win32' else 'Noto Sans CJK SC'
+    return 'STSong' if sys.platform == 'win32' else 'Noto Serif CJK SC'
+
+
+def kai_font():
+    return 'KaiTi' if sys.platform == 'win32' else 'STKaiti'
 
 
 def mono_font():
@@ -423,6 +428,7 @@ class LiuyaoApp:
         self.cg_gender = '通用'
         self.dlr_mode = 'now'
         self.font_ui = ui_font()
+        self.font_kai = kai_font()
         self.font_mono = mono_font()
 
         self.root.title('指间 · 推步记')
@@ -430,60 +436,67 @@ class LiuyaoApp:
         self.root.minsize(864, 664)
         self.root.configure(bg=COLORS['bg'])
 
-        outer = tk.Frame(self.root, bg=COLORS['bg'], padx=24, pady=24)
+        outer = tk.Frame(self.root, bg=COLORS['bg'], padx=24, pady=20)
         outer.pack(fill='both', expand=True)
 
-        # Header with segmented mode switcher
+        # Header with serif title + vermilion seal + quiet ink tabs
         header = tk.Frame(outer, bg=COLORS['bg'])
-        header.pack(fill='x', pady=(0, 16))
-        tk.Label(header, text='指间 · 推步记', bg=COLORS['bg'], fg=COLORS['text'],
-                 font=(self.font_ui, 18, 'bold')).pack(side='left')
+        header.pack(fill='x', pady=(0, 10))
+        tk.Label(header, text='指 间 · 推 步 记', bg=COLORS['bg'], fg=COLORS['text'],
+                 font=(self.font_ui, 19)).pack(side='left')
+        seal = tk.Canvas(header, width=24, height=24, bg=COLORS['vermilion'], highlightthickness=0, bd=0)
+        seal.create_text(12, 7, text='推', fill=COLORS['panel'], font=(self.font_ui, 7))
+        seal.create_text(12, 17, text='步', fill=COLORS['panel'], font=(self.font_ui, 7))
+        seal.pack(side='left', padx=(8, 12), pady=(4, 0))
         self.subtitle = tk.Label(header, text='三枚硬币，六次成卦，保留原始记录', bg=COLORS['bg'],
-                                 fg=COLORS['secondary'], font=(self.font_ui, 10))
-        self.subtitle.pack(side='left', padx=(16, 0), pady=(6, 0))
+                                 fg=COLORS['secondary'], font=(self.font_kai, 10))
+        self.subtitle.pack(side='left', pady=(6, 0))
 
-        tab_track = tk.Frame(header, bg=COLORS['track'], highlightbackground=COLORS['border'],
-                             highlightthickness=1, padx=3, pady=3)
+        tab_track = tk.Frame(header, bg=COLORS['bg'])
         tab_track.pack(side='right')
         self.tab_buttons = {}
         for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('daliuren', '大六壬'), ('chenggu', '称骨')):
             btn = tk.Button(tab_track, text=text, command=lambda k=key: self.switch_tab(k),
-                            relief='flat', bd=0, padx=12, pady=4, cursor='hand2',
-                            font=(self.font_ui, 10))
-            btn.pack(side='left', padx=1)
+                            relief='flat', bd=0, padx=10, pady=4, cursor='hand2',
+                            bg=COLORS['bg'], activebackground=COLORS['bg'],
+                            font=(self.font_ui, 11))
+            btn.pack(side='left', padx=4)
             self.tab_buttons[key] = btn
 
-        # Body: left sidebar + right workspace
+        tk.Frame(outer, bg=COLORS['border_strong'], height=1).pack(fill='x', pady=(0, 14))
+
+        # Body: left sidebar + vertical ink divider + 乌丝栏 double-line main frame
         body = tk.Frame(outer, bg=COLORS['bg'])
         body.pack(fill='both', expand=True)
 
-        sidebar = tk.Frame(body, bg=COLORS['bg'], width=256)
-        sidebar.pack(side='left', fill='y', padx=(0, 24))
+        sidebar = tk.Frame(body, bg=COLORS['bg'], width=236)
+        sidebar.pack(side='left', fill='y', padx=(0, 14))
         sidebar.pack_propagate(False)
 
+        tk.Frame(body, bg=COLORS['border'], width=1).pack(side='left', fill='y', padx=(0, 18))
+
         side_head = tk.Frame(sidebar, bg=COLORS['bg'])
-        side_head.pack(fill='x', pady=(0, 12))
-        tk.Label(side_head, text='起卦记录', bg=COLORS['bg'], fg=COLORS['text'],
-                 font=(self.font_ui, 11, 'bold')).pack(side='left')
+        side_head.pack(fill='x', pady=(0, 10))
+        tk.Label(side_head, text='记 录 簿', bg=COLORS['bg'], fg=COLORS['text'],
+                 font=(self.font_ui, 11)).pack(side='left')
         self.count_label = tk.Label(side_head, text='0 条', bg=COLORS['bg'],
                                     fg=COLORS['muted'], font=(self.font_mono, 9))
         self.count_label.pack(side='right')
 
         self.new_button = tk.Button(
             sidebar, text='＋ 新起一卦', command=self.new,
-            bg=COLORS['panel'], fg=COLORS['text'], activebackground=COLORS['hover'],
+            bg=COLORS['bg'], fg=COLORS['text'], activebackground=COLORS['hover'],
             activeforeground=COLORS['text'], relief='solid', bd=1,
             highlightthickness=0, cursor='hand2', pady=6, font=(self.font_ui, 10),
         )
         self.new_button.pack(fill='x', pady=(0, 12))
 
-        well = tk.Frame(sidebar, bg=COLORS['well'], highlightbackground=COLORS['border'],
-                        highlightthickness=1, padx=4, pady=4)
+        well = tk.Frame(sidebar, bg=COLORS['bg'], bd=0)
         well.pack(fill='both', expand=True, pady=(0, 12))
 
-        self.history_canvas = tk.Canvas(well, bg=COLORS['well'], highlightthickness=0, bd=0)
+        self.history_canvas = tk.Canvas(well, bg=COLORS['bg'], highlightthickness=0, bd=0)
         scrollbar = tk.Scrollbar(well, orient='vertical', command=self.history_canvas.yview)
-        self.history_inner = tk.Frame(self.history_canvas, bg=COLORS['well'])
+        self.history_inner = tk.Frame(self.history_canvas, bg=COLORS['bg'])
         self.history_window = self.history_canvas.create_window((0, 0), window=self.history_inner, anchor='nw')
         self.history_canvas.configure(yscrollcommand=scrollbar.set)
         self.history_canvas.pack(side='left', fill='both', expand=True)
@@ -497,23 +510,26 @@ class LiuyaoApp:
         side_actions.pack(fill='x')
         self.delete_button = tk.Button(
             side_actions, text='删除当前', command=self.delete_current,
-            bg=COLORS['panel'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
+            bg=COLORS['bg'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
             activeforeground=COLORS['danger'], disabledforeground=COLORS['disabled_fg'],
             relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5, font=(self.font_ui, 9),
         )
         self.clear_button = tk.Button(
             side_actions, text='清空全部', command=self.clear_all,
-            bg=COLORS['panel'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
+            bg=COLORS['bg'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
             activeforeground=COLORS['danger'], disabledforeground=COLORS['disabled_fg'],
             relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5, font=(self.font_ui, 9),
         )
         self.delete_button.pack(side='left', fill='x', expand=True, padx=(0, 4))
         self.clear_button.pack(side='left', fill='x', expand=True, padx=(4, 0))
 
-        # Right workspace card hosting both pages
-        self.panel = tk.Frame(body, bg=COLORS['panel'], highlightbackground=COLORS['border'],
-                              highlightthickness=1, padx=24, pady=24)
-        self.panel.pack(side='left', fill='both', expand=True)
+        # Right workspace: traditional 乌丝栏 double-line frame (outer 2px + 3px gap + inner 1px)
+        wusilan_outer = tk.Frame(body, bg=COLORS['panel'], highlightbackground=COLORS['ink_outer'],
+                                 highlightthickness=2, padx=3, pady=3)
+        wusilan_outer.pack(side='left', fill='both', expand=True)
+        self.panel = tk.Frame(wusilan_outer, bg=COLORS['panel'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=22, pady=18)
+        self.panel.pack(fill='both', expand=True)
 
         self._build_liuyao_page()
         self._build_xlr_page()
@@ -970,9 +986,9 @@ class LiuyaoApp:
     def _style_seg(self, buttons, active_key):
         for key, btn in buttons.items():
             if key == active_key:
-                btn.configure(bg=COLORS['panel'], fg=COLORS['text'], font=(self.font_ui, 9, 'bold'))
+                btn.configure(bg=COLORS['panel'], fg=COLORS['vermilion'], font=(self.font_ui, 10, 'bold'))
             else:
-                btn.configure(bg=COLORS['track'], fg=COLORS['secondary'], font=(self.font_ui, 9, 'normal'))
+                btn.configure(bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 10, 'normal'))
 
     def reload_history(self):
         for child in self.history_inner.winfo_children():
@@ -982,11 +998,14 @@ class LiuyaoApp:
         selected_id = self.current['id'] if self.current else None
         for record in self.records_cache:
             is_selected = record['id'] == selected_id
-            bg = COLORS['selected'] if is_selected else COLORS['well']
-            border = COLORS['border_strong'] if is_selected else COLORS['well']
-            card = tk.Frame(self.history_inner, bg=bg, highlightbackground=border,
-                            highlightthickness=1, padx=10, pady=8, cursor='hand2')
-            card.pack(fill='x', pady=2)
+            bg = COLORS['selected'] if is_selected else COLORS['bg']
+            row_wrap = tk.Frame(self.history_inner, bg=bg)
+            row_wrap.pack(fill='x')
+            bar = tk.Frame(row_wrap, bg=COLORS['vermilion'] if is_selected else bg, width=3)
+            bar.pack(side='left', fill='y')
+            card = tk.Frame(row_wrap, bg=bg, padx=10, pady=8, cursor='hand2')
+            card.pack(side='left', fill='both', expand=True)
+            tk.Frame(self.history_inner, bg=COLORS['border'], height=1).pack(fill='x')
 
             title_text = record['question'] or '未填写问题'
             if len(title_text) > 16:

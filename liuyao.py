@@ -3,6 +3,7 @@
 from datetime import datetime
 import math
 import os
+import random
 import sqlite3
 from pathlib import Path
 import gi
@@ -15,36 +16,51 @@ from daliuren import four_pillars_and_general, STEMS as DLR_STEMS, BRANCHES as D
 from lunar import lunar_time_info, SHICHEN_NAMES
 
 
+SERIF_FONT = 'Noto Serif CJK SC'
+KAI_FONT = 'STKaiti'
+INK = (0.110, 0.122, 0.118)        # #1c1f1e 浓松烟墨
+INK_2 = (0.306, 0.325, 0.314)      # #4e5350 淡墨
+INK_3 = (0.494, 0.514, 0.494)      # #7e837e 清墨
+PAPER_INNER = (0.965, 0.945, 0.902)  # #f6f1e6
+VERMILION = (0.635, 0.173, 0.141)  # #a22c24 朱砂印泥
+
+
 CSS = b'''
 window {
-    background-color: #f6f3ec;
-    color: #1f1b16;
-    font-family: "Noto Sans CJK SC", sans-serif;
+    background-color: #f2ece0;
+    color: #1c1f1e;
+    font-family: "Noto Serif CJK SC", "STSong", "SimSun", serif;
     font-size: 14px;
     font-weight: 400;
 }
 #title {
-    font-size: 24px;
-    font-weight: 500;
-    color: #1f1b16;
+    font-family: "Noto Serif CJK SC", "STSong", serif;
+    font-size: 26px;
+    font-weight: 400;
+    letter-spacing: 3px;
+    color: #1c1f1e;
 }
 .subtitle {
-    color: #5c5347;
+    font-family: "STKaiti", "KaiTi", "Noto Serif CJK SC", serif;
+    color: #4e5350;
     font-size: 13px;
     font-weight: 400;
 }
 .section {
+    font-family: "Noto Serif CJK SC", "STSong", serif;
     font-size: 14px;
     font-weight: 500;
-    color: #1f1b16;
+    letter-spacing: 1px;
+    color: #1c1f1e;
 }
 .muted {
-    color: #7a7064;
+    font-family: "Noto Sans CJK SC", sans-serif;
+    color: #7e837e;
     font-size: 12px;
     font-weight: 400;
 }
 .secondary {
-    color: #5c5347;
+    color: #4e5350;
     font-size: 13px;
     font-weight: 400;
 }
@@ -56,99 +72,138 @@ window {
     font-feature-settings: "tnum";
 }
 .moving-text {
-    color: #a63d2f;
+    color: #a22c24;
+    font-weight: 500;
+}
+.nav-track {
+    background-color: transparent;
+    border: none;
+    padding: 0;
+}
+.nav-btn {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    color: #7e837e;
+    padding: 6px 10px;
+    font-family: "Noto Serif CJK SC", "STSong", serif;
+    font-size: 15px;
+    font-weight: 400;
+    box-shadow: none;
+    text-shadow: none;
+}
+.nav-btn:hover {
+    color: #1c1f1e;
+    background-color: transparent;
+}
+.nav-btn:checked {
+    color: #1c1f1e;
+    border-bottom-color: #a22c24;
     font-weight: 500;
 }
 .seg-track {
-    background-color: #ebe5d9;
-    border: 1px solid rgba(31, 27, 22, 0.08);
-    border-radius: 8px;
-    padding: 3px;
+    background-color: transparent;
+    border-bottom: 1px solid rgba(28, 31, 30, 0.16);
+    border-radius: 0;
+    padding: 0;
 }
 .seg-btn {
+    background-image: none;
     background-color: transparent;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    color: #5c5347;
-    padding: 5px 14px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    color: #7e837e;
+    padding: 4px 12px;
     font-size: 13px;
     font-weight: 400;
+    box-shadow: none;
+    text-shadow: none;
 }
 .seg-btn:hover {
-    color: #1f1b16;
-    background-color: rgba(31, 27, 22, 0.04);
+    color: #1c1f1e;
+    background-color: transparent;
 }
 .seg-btn:checked {
-    background-color: #fdfbf7;
-    border-color: rgba(31, 27, 22, 0.10);
-    color: #1f1b16;
+    background-color: transparent;
+    border-bottom-color: #a22c24;
+    color: #1c1f1e;
     font-weight: 500;
-    box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
 }
 .seg-btn:disabled {
-    color: #a69e92;
+    color: #a8aba6;
 }
 #panel {
-    background-color: #fdfbf7;
-    border: 1px solid rgba(31, 27, 22, 0.08);
-    border-radius: 16px;
-    padding: 24px;
-    box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+    background-color: rgba(246, 241, 230, 0.72);
+    border: 1.5px solid rgba(28, 31, 30, 0.78);
+    border-radius: 0;
+    padding: 24px 28px;
+    box-shadow: inset 0 0 0 3px #f6f1e6, inset 0 0 0 4px rgba(28, 31, 30, 0.28);
 }
-#coin-tray, #xlr-board-wrap, #cg-board-wrap, #dlr-board-wrap {
-    background-color: #f6f2ea;
-    border: 1px solid rgba(31, 27, 22, 0.08);
-    border-radius: 8px;
-    padding: 12px 20px;
+#coin-tray {
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(28, 31, 30, 0.14);
+    border-radius: 0;
+    padding: 8px 0 12px 0;
 }
 #xlr-board-wrap, #cg-board-wrap, #dlr-board-wrap {
-    padding: 12px;
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 4px 0;
 }
 #history-wrap {
-    background-color: #efeae0;
-    border: 1px solid rgba(31, 27, 22, 0.08);
-    border-radius: 12px;
-    padding: 4px;
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
 }
 list {
     background-color: transparent;
-    color: #1f1b16;
+    color: #1c1f1e;
 }
 row {
-    padding: 12px;
-    margin: 2px 0;
-    border-radius: 8px;
-    border: 1px solid transparent;
+    padding: 10px 12px;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    border-left: 2.5px solid transparent;
+    border-bottom: 1px solid rgba(28, 31, 30, 0.10);
     transition: background-color 140ms ease-out, border-color 140ms ease-out;
 }
 row:hover {
-    background-color: rgba(31, 27, 22, 0.04);
+    background-color: rgba(28, 31, 30, 0.03);
 }
 row:selected {
-    background-color: #fdfbf7;
-    border-color: rgba(31, 27, 22, 0.10);
-    color: #1f1b16;
-    box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+    background-color: rgba(246, 241, 230, 0.90);
+    border-left: 2.5px solid #a22c24;
+    color: #1c1f1e;
+    box-shadow: none;
 }
 row:selected label {
-    color: #1f1b16;
+    color: #1c1f1e;
 }
 row:selected .muted {
-    color: #7a7064;
+    color: #7e837e;
 }
 .verse-box {
-    background-color: #f6f2ea;
-    border: 1px solid rgba(31, 27, 22, 0.08);
-    border-radius: 8px;
-    padding: 12px 16px;
+    background-color: transparent;
+    border-top: 1px solid rgba(28, 31, 30, 0.14);
+    border-bottom: 1px solid rgba(28, 31, 30, 0.14);
+    border-radius: 0;
+    padding: 10px 4px;
 }
 .verse-text {
-    color: #2b251e;
-    font-size: 14px;
+    font-family: "STKaiti", "KaiTi", "Noto Serif CJK SC", serif;
+    color: #1c1f1e;
+    font-size: 15px;
     font-weight: 400;
 }
 row:focus {
-    outline: 2px solid #22382f;
+    outline: 1px solid #1c1f1e;
     outline-offset: -2px;
 }
 scrolledwindow {
@@ -156,130 +211,145 @@ scrolledwindow {
     background-color: transparent;
 }
 entry {
-    background-color: #fdfbf7;
-    color: #1f1b16;
-    border: 1px solid rgba(31, 27, 22, 0.14);
-    border-radius: 8px;
-    padding: 8px 12px;
+    background-image: none;
+    background-color: transparent;
+    color: #1c1f1e;
+    font-family: "STKaiti", "KaiTi", "Noto Serif CJK SC", serif;
+    font-size: 15px;
+    border: none;
+    border-bottom: 1px solid rgba(28, 31, 30, 0.36);
+    border-radius: 0;
+    padding: 6px 4px;
     min-height: 24px;
     box-shadow: none;
-    transition: border-color 140ms ease-out, background-color 140ms ease-out;
+    transition: border-color 140ms ease-out;
 }
 entry:focus {
-    border-color: #22382f;
+    border-bottom-color: #a22c24;
     outline: none;
 }
 entry:disabled {
-    background-color: #f6f2ea;
-    color: #5c5347;
+    background-color: transparent;
+    color: #4e5350;
 }
 entry selection {
-    background-color: #dce4de;
-    color: #1f1b16;
+    background-color: rgba(162, 44, 36, 0.16);
+    color: #1c1f1e;
 }
 .num-entry {
-    padding: 4px 10px;
+    font-family: "Noto Sans Mono CJK SC", monospace;
+    font-size: 13px;
+    border: 1px solid rgba(28, 31, 30, 0.28);
+    background-color: rgba(246, 241, 230, 0.65);
+    padding: 4px 8px;
     min-height: 20px;
+}
+.num-entry:focus {
+    border-color: #1c1f1e;
 }
 combobox button.combo {
     background-image: none;
-    background-color: #fdfbf7;
-    color: #1f1b16;
-    border: 1px solid rgba(31, 27, 22, 0.14);
-    border-radius: 8px;
+    background-color: rgba(246, 241, 230, 0.80);
+    color: #1c1f1e;
+    border: 1px solid rgba(28, 31, 30, 0.28);
+    border-radius: 0;
     padding: 4px 10px;
 }
 combobox button.combo:hover {
-    background-color: #f2ede3;
+    background-color: #ede6d8;
 }
 combobox button.combo:disabled {
-    background-color: #f2eee6;
-    color: #7a7064;
+    background-color: rgba(237, 230, 216, 0.6);
+    color: #7e837e;
 }
 menu, .popup menu {
     background-image: none;
-    background-color: #fdfbf7;
-    color: #1f1b16;
-    border: 1px solid rgba(31, 27, 22, 0.14);
-    border-radius: 8px;
+    background-color: #f6f1e6;
+    color: #1c1f1e;
+    border: 1px solid rgba(28, 31, 30, 0.35);
+    border-radius: 0;
     padding: 4px;
 }
 menuitem {
     background-image: none;
     background-color: transparent;
-    color: #1f1b16;
-    border-radius: 5px;
+    color: #1c1f1e;
+    border-radius: 0;
     padding: 6px 12px;
 }
 menuitem:hover {
-    background-color: #efeae0;
-    color: #1f1b16;
+    background-color: #eae3d4;
+    color: #1c1f1e;
 }
 menuitem label {
-    color: #1f1b16;
+    color: #1c1f1e;
 }
 button {
     background-image: none;
-    background-color: #fdfbf7;
-    border: 1px solid rgba(31, 27, 22, 0.14);
-    border-radius: 8px;
-    color: #1f1b16;
+    background-color: transparent;
+    border: 1px solid rgba(28, 31, 30, 0.45);
+    border-radius: 0;
+    color: #1c1f1e;
     padding: 8px 16px;
     box-shadow: none;
     text-shadow: none;
+    font-family: "Noto Serif CJK SC", "STSong", serif;
     font-weight: 400;
+    letter-spacing: 1px;
     transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
 }
 button:hover {
-    background-color: #f2ede3;
-    border-color: rgba(31, 27, 22, 0.22);
+    background-color: rgba(28, 31, 30, 0.05);
+    border-color: rgba(28, 31, 30, 0.72);
 }
 button:focus {
-    outline: 2px solid #22382f;
+    outline: 1px solid #1c1f1e;
     outline-offset: 2px;
 }
 button:disabled {
-    color: #a69e92;
-    background-color: #f2eee6;
-    border-color: rgba(31, 27, 22, 0.06);
+    color: #9ea29d;
+    background-color: rgba(28, 31, 30, 0.03);
+    border-color: rgba(28, 31, 30, 0.14);
 }
 #primary, #xlr-primary, #cg-primary, #dlr-primary {
-    background-color: #22382f;
-    color: #fdfbf7;
-    border-color: #22382f;
-    font-weight: 500;
-    padding: 12px 24px;
+    background-color: #1c1f1e;
+    color: #f6f1e6;
+    border-color: #1c1f1e;
+    font-weight: 400;
+    letter-spacing: 2px;
+    padding: 11px 24px;
 }
 #primary:hover, #xlr-primary:hover, #cg-primary:hover, #dlr-primary:hover {
-    background-color: #2d4a3e;
-    border-color: #2d4a3e;
+    background-color: #2f3432;
+    border-color: #2f3432;
 }
 #primary:disabled, #xlr-primary:disabled, #cg-primary:disabled, #dlr-primary:disabled {
-    background-color: #b8b1a5;
-    border-color: #b8b1a5;
-    color: #fdfbf7;
+    background-color: #a8aba6;
+    border-color: #a8aba6;
+    color: #f6f1e6;
 }
 #secondary-action, #xlr-copy, #cg-copy, #dlr-copy {
-    padding: 12px 20px;
+    padding: 11px 20px;
 }
 .danger {
-    color: #9e3a2e;
-    border-color: rgba(158, 58, 46, 0.22);
-    padding: 8px 12px;
+    color: #a22c24;
+    border-color: rgba(162, 44, 36, 0.40);
+    padding: 7px 12px;
     font-size: 13px;
 }
 .danger:hover {
-    background-color: #f9ecea;
-    border-color: rgba(158, 58, 46, 0.40);
+    background-color: rgba(162, 44, 36, 0.06);
+    border-color: rgba(162, 44, 36, 0.68);
 }
 .danger:disabled {
-    color: #a69e92;
-    background-color: #f2eee6;
-    border-color: rgba(31, 27, 22, 0.06);
+    color: #a8aba6;
+    background-color: transparent;
+    border-color: rgba(28, 31, 30, 0.12);
 }
 separator {
-    background-color: rgba(31, 27, 22, 0.08);
+    background-color: rgba(28, 31, 30, 0.18);
     min-height: 1px;
+    min-width: 1px;
 }
 '''
 
@@ -294,12 +364,76 @@ def label(text='', *styles, xalign=0):
 
 
 def _rounded_rect(cr, x, y, w, h, r):
+    if r <= 0:
+        cr.rectangle(x, y, w, h)
+        return
     cr.new_sub_path()
     cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
     cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
     cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
     cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
     cr.close_path()
+
+
+def _make_xuan_surface(width, height):
+    """Generate a cached procedural Xuan-paper texture surface."""
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+    cr = cairo.Context(surface)
+    grad = cairo.RadialGradient(width * 0.48, height * 0.45, 80, width * 0.5, height * 0.5, max(width, height) * 0.72)
+    grad.add_color_stop_rgb(0.0, 0.961, 0.941, 0.898)
+    grad.add_color_stop_rgb(1.0, 0.929, 0.902, 0.847)
+    cr.set_source(grad)
+    cr.rectangle(0, 0, width, height)
+    cr.fill()
+    rng = random.Random(42)
+    for _ in range(900):
+        x = rng.uniform(0, width)
+        y = rng.uniform(0, height)
+        length = rng.uniform(6, 26)
+        angle = rng.uniform(-0.35, 0.35) if rng.random() < 0.7 else rng.uniform(0, math.pi)
+        alpha = rng.uniform(0.015, 0.042)
+        if rng.random() < 0.6:
+            cr.set_source_rgba(0.45, 0.38, 0.28, alpha)
+        else:
+            cr.set_source_rgba(1.0, 0.99, 0.96, alpha * 1.4)
+        cr.set_line_width(rng.uniform(0.4, 0.9))
+        cr.move_to(x, y)
+        cr.line_to(x + math.cos(angle) * length, y + math.sin(angle) * length)
+        cr.stroke()
+    for _ in range(1400):
+        x = rng.uniform(0, width)
+        y = rng.uniform(0, height)
+        cr.set_source_rgba(0.35, 0.30, 0.22, rng.uniform(0.015, 0.04))
+        cr.rectangle(x, y, rng.uniform(0.8, 1.8), rng.uniform(0.8, 1.8))
+        cr.fill()
+    return surface
+
+
+class SealStamp(Gtk.DrawingArea):
+    """Traditional vermilion square seal stamp (朱砂方印)."""
+
+    def __init__(self, ch1='推', ch2='步', size=24):
+        super().__init__()
+        self.ch1, self.ch2, self.size = ch1, ch2, size
+        self.set_size_request(size, size)
+        self.set_valign(Gtk.Align.CENTER)
+        self.connect('draw', self.on_draw)
+
+    def on_draw(self, widget, cr):
+        s = self.size
+        cr.save()
+        cr.set_source_rgb(*VERMILION)
+        cr.rectangle(0, 0, s, s)
+        cr.fill()
+        cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(s * 0.37)
+        cr.set_source_rgb(*PAPER_INNER)
+        for ch, yf in ((self.ch1, 0.43), (self.ch2, 0.84)):
+            ext = cr.text_extents(ch)
+            cr.move_to(s / 2 - ext.width / 2 - ext.x_bearing, s * yf)
+            cr.show_text(ch)
+            cr.new_path()
+        cr.restore()
 
 
 class CoinTray(Gtk.DrawingArea):
@@ -379,17 +513,17 @@ class CoinTray(Gtk.DrawingArea):
             cr.stroke()
 
             if coin == 2:
-                cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
                 cr.set_font_size(8.5)
-                cr.set_source_rgba(0.32, 0.22, 0.10, 0.72)
+                cr.set_source_rgba(0.28, 0.19, 0.08, 0.78)
                 for char, dx, dy in (('通', 0, -11.5), ('宝', 0, 15.5)):
                     ext = cr.text_extents(char)
                     cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy + dy)
                     cr.show_text(char)
                 cr.new_path()
 
-            hole = 6.0
-            cr.set_source_rgb(0.965, 0.949, 0.918)
+            hole = 5.8
+            cr.set_source_rgb(*PAPER_INNER)
             cr.rectangle(cx - hole, cy - hole, hole * 2, hole * 2)
             cr.fill_preserve()
             cr.set_source_rgb(*rim_color)
@@ -397,12 +531,12 @@ class CoinTray(Gtk.DrawingArea):
             cr.stroke()
             cr.restore()
 
-            self._draw_caption(cr, cx, cy + radius + 14, caption, (0.361, 0.325, 0.278, 1.0))
+            self._draw_caption(cr, cx, cy + radius + 14, caption, (*INK_2, 1.0))
 
     @staticmethod
     def _draw_caption(cr, cx, y, text, rgba):
         cr.save()
-        cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(11.5)
         cr.set_source_rgba(*rgba)
         ext = cr.text_extents(text)
@@ -449,25 +583,25 @@ class YaoBar(Gtk.DrawingArea):
             return
 
         if self.is_changed and self.moving:
-            cr.set_source_rgb(0.651, 0.239, 0.184)
+            cr.set_source_rgb(*VERMILION)
         else:
-            cr.set_source_rgb(0.145, 0.129, 0.110)
+            cr.set_source_rgb(*INK)
 
         if self.value % 2 == 1:
-            _rounded_rect(cr, x0, y0, bar_w, bar_h, 2)
+            cr.rectangle(x0, y0, bar_w, bar_h)
             cr.fill()
         else:
             gap = 16
             seg = (bar_w - gap) / 2
-            _rounded_rect(cr, x0, y0, seg, bar_h, 2)
+            cr.rectangle(x0, y0, seg, bar_h)
             cr.fill()
-            _rounded_rect(cr, x0 + seg + gap, y0, seg, bar_h, 2)
+            cr.rectangle(x0 + seg + gap, y0, seg, bar_h)
             cr.fill()
 
         if not self.is_changed and self.moving:
             cr.save()
             cr.new_path()
-            cr.set_source_rgb(0.651, 0.239, 0.184)
+            cr.set_source_rgb(*VERMILION)
             mark_x = x0 + bar_w + 12
             if self.value == 9:
                 cr.set_line_width(1.6)
@@ -524,66 +658,58 @@ class PalaceBoard(Gtk.DrawingArea):
 
             cr.save()
             cr.new_path()
-            _rounded_rect(cr, x + 0.5, y + 0.5, cell_w - 1, cell_h - 1, 6)
+            cr.rectangle(x + 0.5, y + 0.5, cell_w - 1, cell_h - 1)
             if is_final:
-                cr.set_source_rgb(0.984, 0.949, 0.941)
+                cr.set_source_rgba(0.635, 0.173, 0.141, 0.06)
             elif is_hit:
-                cr.set_source_rgb(0.937, 0.953, 0.941)
+                cr.set_source_rgba(0.110, 0.122, 0.118, 0.04)
             else:
-                cr.set_source_rgb(0.992, 0.984, 0.969)
+                cr.set_source_rgba(*PAPER_INNER, 0.85)
             cr.fill_preserve()
 
             if is_final:
-                cr.set_source_rgb(0.651, 0.239, 0.184)
-                cr.set_line_width(1.6)
+                cr.set_source_rgb(*VERMILION)
+                cr.set_line_width(1.5)
             elif is_hit:
-                cr.set_source_rgb(0.133, 0.220, 0.184)
+                cr.set_source_rgb(*INK)
                 cr.set_line_width(1.2)
             else:
-                cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
-                cr.set_line_width(1.0)
+                cr.set_source_rgba(*INK, 0.18)
+                cr.set_line_width(0.9)
             cr.stroke()
 
-            # Quiet palace index in top-left
             cr.select_font_face('Noto Sans Mono CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-            cr.set_font_size(10.5)
-            cr.set_source_rgba(0.478, 0.439, 0.392, 0.72)
+            cr.set_font_size(10.0)
+            cr.set_source_rgba(*INK_3, 0.78)
             cr.move_to(x + 10, y + 18)
             cr.show_text(str(idx + 1))
             cr.new_path()
 
-            # Palace name centered
-            cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-            cr.set_font_size(16.0)
+            cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(17.0)
             if is_final:
-                cr.set_source_rgb(0.651, 0.239, 0.184)
-            elif is_hit:
-                cr.set_source_rgb(0.133, 0.220, 0.184)
+                cr.set_source_rgb(*VERMILION)
             else:
-                cr.set_source_rgb(0.122, 0.106, 0.086)
+                cr.set_source_rgb(*INK)
             ext = cr.text_extents(name)
             cr.move_to(x + (cell_w - ext.width) / 2 - ext.x_bearing,
                        y + (cell_h + ext.height) / 2)
             cr.show_text(name)
             cr.new_path()
 
-            # Step seal badge in top-right when hit
             if tags:
                 badge_text = '·'.join(tags)
-                cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
                 cr.set_font_size(10.5)
                 bext = cr.text_extents(badge_text)
-                bw = bext.width + 12
+                bw = bext.width + 10
                 bh = 18
                 bx = x + cell_w - bw - 8
                 by = y + 8
-                _rounded_rect(cr, bx, by, bw, bh, 4)
-                if is_final:
-                    cr.set_source_rgb(0.651, 0.239, 0.184)
-                else:
-                    cr.set_source_rgb(0.133, 0.220, 0.184)
+                cr.rectangle(bx, by, bw, bh)
+                cr.set_source_rgb(*(VERMILION if is_final else INK))
                 cr.fill()
-                cr.set_source_rgb(0.992, 0.984, 0.969)
+                cr.set_source_rgb(*PAPER_INNER)
                 cr.move_to(bx + (bw - bext.width) / 2 - bext.x_bearing,
                            by + (bh + bext.height) / 2 - 0.5)
                 cr.show_text(badge_text)
@@ -620,55 +746,59 @@ class BoneScaleBoard(Gtk.DrawingArea):
             x = idx * (card_w + gap)
             cr.save()
             cr.new_path()
-            _rounded_rect(cr, x + 0.5, 0.5, card_w - 1, height - 1, 6)
-            cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.rectangle(x + 0.5, 0.5, card_w - 1, height - 1)
+            cr.set_source_rgba(*PAPER_INNER, 0.85)
             cr.fill_preserve()
-            cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
-            cr.set_line_width(1.0)
+            cr.set_source_rgba(*INK, 0.18)
+            cr.set_line_width(0.9)
             cr.stroke()
 
-            self._center_text(cr, x, card_w, height * 0.24, p['name'], 11.5, (0.478, 0.439, 0.392, 1.0))
+            self._center_text(cr, x, card_w, height * 0.24, p['name'], 11.5, (*INK_3, 1.0))
             self._center_text(
-                cr, x, card_w, height * 0.54, p['label'], 15.0,
-                (0.122, 0.106, 0.086, 1.0) if self.record else (0.478, 0.439, 0.392, 0.7),
+                cr, x, card_w, height * 0.54, p['label'], 16.0,
+                (*INK, 1.0) if self.record else (*INK_3, 0.7),
             )
             self._center_text(
                 cr, x, card_w, height * 0.80, p['text'], 13.0,
-                (0.361, 0.325, 0.278, 1.0) if self.record else (0.478, 0.439, 0.392, 0.5),
+                (*INK_2, 1.0) if self.record else (*INK_3, 0.5),
             )
             cr.restore()
 
-        # Right vermilion total weight seal
+        # Right vermilion double-line seal frame
         tx = left_w + gap * 2
         cr.save()
         cr.new_path()
-        _rounded_rect(cr, tx + 0.5, 0.5, total_w - 1, height - 1, 8)
+        cr.rectangle(tx + 0.5, 0.5, total_w - 1, height - 1)
         if self.record:
-            cr.set_source_rgb(0.984, 0.949, 0.941)
+            cr.set_source_rgba(0.635, 0.173, 0.141, 0.05)
             cr.fill_preserve()
-            cr.set_source_rgb(0.651, 0.239, 0.184)
+            cr.set_source_rgb(*VERMILION)
             cr.set_line_width(1.6)
             cr.stroke()
-            self._center_text(cr, tx, total_w, height * 0.24, '总骨重', 11.5, (0.651, 0.239, 0.184, 0.85))
-            self._center_text(cr, tx, total_w, height * 0.56, self.record['total_text'], 21.0, (0.651, 0.239, 0.184, 1.0))
+            cr.rectangle(tx + 4.0, 4.0, total_w - 8.0, height - 8.0)
+            cr.set_source_rgba(*VERMILION, 0.40)
+            cr.set_line_width(0.8)
+            cr.stroke()
+            self._center_text(cr, tx, total_w, height * 0.24, '总骨重', 11.5, (*VERMILION, 0.85))
+            self._center_text(cr, tx, total_w, height * 0.56, self.record['total_text'], 22.0, (*VERMILION, 1.0))
             self._center_text(
                 cr, tx, total_w, height * 0.82, f"{self.record['total_qian'] / 10:.1f} 两",
-                12.0, (0.478, 0.439, 0.392, 1.0), mono=True,
+                12.0, (*INK_3, 1.0), mono=True,
             )
         else:
-            cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.set_source_rgba(*PAPER_INNER, 0.7)
             cr.fill_preserve()
-            cr.set_source_rgba(0.122, 0.106, 0.086, 0.18)
-            cr.set_line_width(1.4)
+            cr.set_source_rgba(*INK, 0.22)
+            cr.set_line_width(1.2)
             cr.set_dash([4, 3])
             cr.stroke()
-            self._center_text(cr, tx, total_w, height * 0.36, '总骨重', 11.5, (0.478, 0.439, 0.392, 0.8))
-            self._center_text(cr, tx, total_w, height * 0.62, '待测算', 15.0, (0.478, 0.439, 0.392, 0.65))
+            self._center_text(cr, tx, total_w, height * 0.36, '总骨重', 11.5, (*INK_3, 0.8))
+            self._center_text(cr, tx, total_w, height * 0.62, '待测算', 15.0, (*INK_3, 0.65))
         cr.restore()
 
     @staticmethod
     def _center_text(cr, x, w, y, text, size, rgba, mono=False):
-        family = 'Noto Sans Mono CJK SC' if mono else 'Noto Sans CJK SC'
+        family = 'Noto Sans Mono CJK SC' if mono else SERIF_FONT
         cr.select_font_face(family, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(size)
         cr.set_source_rgba(*rgba)
@@ -716,26 +846,24 @@ class LiurenBoard(Gtk.DrawingArea):
             y = r * (cell_s + cell_gap)
             cr.save()
             cr.new_path()
-            _rounded_rect(cr, x + 0.5, y + 0.5, cell_s - 1, cell_s - 1, 5)
-            cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.rectangle(x + 0.5, y + 0.5, cell_s - 1, cell_s - 1)
+            cr.set_source_rgba(*PAPER_INNER, 0.85)
             cr.fill_preserve()
-            cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
-            cr.set_line_width(1.0)
+            cr.set_source_rgba(*INK, 0.20)
+            cr.set_line_width(0.9)
             cr.stroke()
 
-            # Earth branch muted top-left
-            self._text(cr, x + 6, y + 14, DLR_BRANCHES[eb], 9.5, (0.478, 0.439, 0.392, 0.72))
+            self._text(cr, x + 6, y + 14, DLR_BRANCHES[eb], 9.5, (*INK_3, 0.78))
             if self.record:
                 sky_ch = self.record['sky_board'][eb]
                 gen_ch = self.record['generals_by_earth'][eb]
-                self._center_text(cr, x, cell_s, y + cell_s * 0.62, sky_ch, 15.0, (0.122, 0.106, 0.086, 1.0))
-                gen_rgba = (0.651, 0.239, 0.184, 1.0) if gen_ch == '贵' else (0.133, 0.220, 0.184, 0.90)
+                self._center_text(cr, x, cell_s, y + cell_s * 0.62, sky_ch, 15.5, (*INK, 1.0))
+                gen_rgba = (*VERMILION, 1.0) if gen_ch == '贵' else (*INK_2, 0.92)
                 self._text(cr, x + cell_s - 16, y + 14, gen_ch, 10.5, gen_rgba)
             else:
-                self._center_text(cr, x, cell_s, y + cell_s * 0.62, '·', 14.0, (0.478, 0.439, 0.392, 0.4))
+                self._center_text(cr, x, cell_s, y + cell_s * 0.62, '·', 14.0, (*INK_3, 0.4))
             cr.restore()
 
-        # Center hollow of 4x4 plate
         cx = cell_s + cell_gap
         cy = cell_s + cell_gap
         cw = cell_s * 2 + cell_gap
@@ -743,75 +871,73 @@ class LiurenBoard(Gtk.DrawingArea):
         cr.save()
         if self.record:
             p = self.record['pillars']
-            self._center_text(cr, cx, cw, cy + ch * 0.22, f'{p[0]} {p[1]}', 11.0, (0.361, 0.325, 0.278, 1.0))
-            self._center_text(cr, cx, cw, cy + ch * 0.40, f'{p[2]} {p[3]}', 11.0, (0.122, 0.106, 0.086, 1.0))
+            self._center_text(cr, cx, cw, cy + ch * 0.22, f'{p[0]} {p[1]}', 11.0, (*INK_2, 1.0))
+            self._center_text(cr, cx, cw, cy + ch * 0.40, f'{p[2]} {p[3]}', 11.5, (*INK, 1.0))
             self._center_text(
                 cr, cx, cw, cy + ch * 0.60,
                 f"{self.record['yue_jiang']}将加{self.record['zhan_shi']}时 · {self.record['guiren_mode']}",
-                10.5, (0.133, 0.220, 0.184, 1.0),
+                10.5, (*INK_2, 1.0),
             )
-            self._center_text(cr, cx, cw, cy + ch * 0.78, self.record['keti'], 12.0, (0.651, 0.239, 0.184, 1.0))
+            self._center_text(cr, cx, cw, cy + ch * 0.78, self.record['keti'], 12.5, (*VERMILION, 1.0))
             self._center_text(
                 cr, cx, cw, cy + ch * 0.93, f"空：{' '.join(self.record['xunkong'])}",
-                9.5, (0.478, 0.439, 0.392, 0.95),
+                9.5, (*INK_3, 0.95),
             )
         else:
-            self._center_text(cr, cx, cw, cy + ch * 0.46, '天地盘', 13.0, (0.478, 0.439, 0.392, 0.7))
-            self._center_text(cr, cx, cw, cy + ch * 0.64, '待起课', 11.0, (0.478, 0.439, 0.392, 0.5))
+            self._center_text(cr, cx, cw, cy + ch * 0.46, '天地盘', 13.5, (*INK_3, 0.7))
+            self._center_text(cr, cx, cw, cy + ch * 0.64, '待起课', 11.0, (*INK_3, 0.5))
         cr.restore()
 
-        # Right top: Four Lessons (四课)
         top_h = (height - gap) * 0.48
         bot_y = top_h + gap
         bot_h = height - bot_y
 
         cr.save()
         cr.new_path()
-        _rounded_rect(cr, right_x + 0.5, 0.5, right_w - 1, top_h - 1, 6)
-        cr.set_source_rgb(0.992, 0.984, 0.969)
+        cr.rectangle(right_x + 0.5, 0.5, right_w - 1, top_h - 1)
+        cr.set_source_rgba(*PAPER_INNER, 0.85)
         cr.fill_preserve()
-        cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
-        cr.set_line_width(1.0)
+        cr.set_source_rgba(*INK, 0.20)
+        cr.set_line_width(0.9)
         cr.stroke()
-        self._text(cr, right_x + 12, 18, '四课（右起一至四）', 10.5, (0.478, 0.439, 0.392, 0.9))
+        self._text(cr, right_x + 12, 18, '四课（右起一至四）', 10.5, (*INK_3, 0.9))
         if self.record:
             col_w = (right_w - 24) / 4
             for i, lesson in enumerate(reversed(self.record['sike'])):
                 lx = right_x + 12 + i * col_w
-                gen_rgba = (0.651, 0.239, 0.184, 1.0) if lesson['general'] == '贵' else (0.133, 0.220, 0.184, 0.9)
+                gen_rgba = (*VERMILION, 1.0) if lesson['general'] == '贵' else (*INK_2, 0.9)
                 self._center_text(cr, lx, col_w, top_h * 0.38, lesson['general'], 11.0, gen_rgba)
-                self._center_text(cr, lx, col_w, top_h * 0.62, lesson['upper'], 15.0, (0.122, 0.106, 0.086, 1.0))
-                self._center_text(cr, lx, col_w, top_h * 0.85, lesson['lower'], 13.0, (0.361, 0.325, 0.278, 1.0))
+                self._center_text(cr, lx, col_w, top_h * 0.62, lesson['upper'], 15.5, (*INK, 1.0))
+                self._center_text(cr, lx, col_w, top_h * 0.85, lesson['lower'], 13.5, (*INK_2, 1.0))
         else:
-            self._center_text(cr, right_x, right_w, top_h * 0.60, '待排四课', 12.0, (0.478, 0.439, 0.392, 0.55))
+            self._center_text(cr, right_x, right_w, top_h * 0.60, '待排四课', 12.0, (*INK_3, 0.55))
         cr.restore()
 
-        # Right bottom: Three Transmissions (三传)
         cr.save()
         cr.new_path()
-        _rounded_rect(cr, right_x + 0.5, bot_y + 0.5, right_w - 1, bot_h - 1, 6)
-        cr.set_source_rgb(0.992, 0.984, 0.969)
+        cr.rectangle(right_x + 0.5, bot_y + 0.5, right_w - 1, bot_h - 1)
+        cr.set_source_rgba(*PAPER_INNER, 0.85)
         cr.fill_preserve()
-        cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
-        cr.set_line_width(1.0)
+        cr.set_source_rgba(*INK, 0.20)
+        cr.set_line_width(0.9)
         cr.stroke()
-        self._text(cr, right_x + 12, bot_y + 18, '三传', 10.5, (0.478, 0.439, 0.392, 0.9))
+        self._text(cr, right_x + 12, bot_y + 18, '三传', 10.5, (*INK_3, 0.9))
         if self.record:
             row_h = (bot_h - 26) / 3
             for idx, s in enumerate(self.record['sanchuan']):
                 ry = bot_y + 24 + idx * row_h + row_h * 0.56
                 is_first = idx == 0
-                color = (0.651, 0.239, 0.184, 1.0) if is_first else (0.122, 0.106, 0.086, 1.0)
+                color = (*VERMILION, 1.0) if is_first else (*INK, 1.0)
                 kong = ' · 空' if s['kong'] else ''
                 line_text = f"{s['stage']}　{s['liuqin']} {s['branch']}　{s['general']}{kong}"
-                self._text(cr, right_x + 14, ry, line_text, 13.0, color)
+                self._text(cr, right_x + 14, ry, line_text, 13.5, color)
         else:
-            self._center_text(cr, right_x, right_w, bot_y + bot_h * 0.60, '待取三传', 12.0, (0.478, 0.439, 0.392, 0.55))
+            self._center_text(cr, right_x, right_w, bot_y + bot_h * 0.60, '待取三传', 12.0, (*INK_3, 0.55))
         cr.restore()
 
     @staticmethod
     def _text(cr, x, y, text, size, rgba):
-        cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(size)
         cr.set_source_rgba(*rgba)
         cr.move_to(x, y)
@@ -820,7 +946,7 @@ class LiurenBoard(Gtk.DrawingArea):
 
     @staticmethod
     def _center_text(cr, x, w, y, text, size, rgba):
-        cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.select_font_face(SERIF_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(size)
         cr.set_source_rgba(*rgba)
         ext = cr.text_extents(text)
@@ -843,36 +969,40 @@ class Window(Gtk.ApplicationWindow):
         self._syncing_tabs = False
         self.set_default_size(960, 720)
         self.set_size_request(864, 664)
+        self.set_app_paintable(True)
+        self._xuan_cache = None
+        self.connect('draw', self._on_window_draw)
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         outer.set_border_width(24)
         self.add(outer)
 
-        # Header with quiet mode segmented switcher
-        header = Gtk.Box(spacing=16)
+        # Header with title, vermilion square seal, subtitle & quiet ink underline tabs
+        header = Gtk.Box(spacing=12)
         heading = label('指间 · 推步记')
         heading.set_name('title')
         self.subtitle = label('三枚硬币，六次成卦，保留原始记录', 'subtitle')
         self.subtitle.set_valign(Gtk.Align.END)
-        self.subtitle.set_margin_bottom(3)
+        self.subtitle.set_margin_bottom(4)
         header.pack_start(heading, False, False, 0)
-        header.pack_start(self.subtitle, False, False, 0)
+        header.pack_start(SealStamp('推', '步', 24), False, False, 2)
+        header.pack_start(self.subtitle, False, False, 4)
 
-        tab_track = Gtk.Box(spacing=4)
-        tab_track.get_style_context().add_class('seg-track')
-        tab_track.set_valign(Gtk.Align.CENTER)
+        tab_track = Gtk.Box(spacing=8)
+        tab_track.get_style_context().add_class('nav-track')
+        tab_track.set_valign(Gtk.Align.END)
         self.tab_liuyao = Gtk.RadioButton.new_with_label(None, '六爻')
         self.tab_liuyao.set_mode(False)
-        self.tab_liuyao.get_style_context().add_class('seg-btn')
+        self.tab_liuyao.get_style_context().add_class('nav-btn')
         self.tab_xlr = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '小六壬')
         self.tab_xlr.set_mode(False)
-        self.tab_xlr.get_style_context().add_class('seg-btn')
+        self.tab_xlr.get_style_context().add_class('nav-btn')
         self.tab_cg = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '称骨')
         self.tab_cg.set_mode(False)
-        self.tab_cg.get_style_context().add_class('seg-btn')
+        self.tab_cg.get_style_context().add_class('nav-btn')
         self.tab_dlr = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '大六壬')
         self.tab_dlr.set_mode(False)
-        self.tab_dlr.get_style_context().add_class('seg-btn')
+        self.tab_dlr.get_style_context().add_class('nav-btn')
         self.tab_liuyao.connect('toggled', lambda b: self._on_tab_toggled('liuyao', b))
         self.tab_xlr.connect('toggled', lambda b: self._on_tab_toggled('xiaoliuren', b))
         self.tab_cg.connect('toggled', lambda b: self._on_tab_toggled('chenggu', b))
@@ -883,17 +1013,19 @@ class Window(Gtk.ApplicationWindow):
         tab_track.pack_start(self.tab_cg, False, False, 0)
         header.pack_end(tab_track, False, False, 0)
         outer.pack_start(header, False, False, 0)
+        outer.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
 
-        body = Gtk.Box(spacing=24)
-        outer.pack_start(body, True, True, 0)
+        body = Gtk.Box(spacing=16)
+        outer.pack_start(body, True, True, 4)
 
-        # Left sidebar (256px)
+        # Left sidebar (236px) + vertical ink rule
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        sidebar.set_size_request(256, -1)
+        sidebar.set_size_request(236, -1)
         body.pack_start(sidebar, False, False, 0)
+        body.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
 
         sidebar_header = Gtk.Box(spacing=8)
-        sidebar_header.pack_start(label('起卦记录', 'section'), True, True, 0)
+        sidebar_header.pack_start(label('记录簿', 'section'), True, True, 0)
         self.count_label = label('0 条', 'muted', 'mono', xalign=1)
         sidebar_header.pack_end(self.count_label, False, False, 0)
         sidebar.pack_start(sidebar_header, False, False, 0)
@@ -950,6 +1082,15 @@ class Window(Gtk.ApplicationWindow):
             self.current = records[0]
             self.history.select_row(self.history.get_row_at_index(0))
         self.render()
+
+    def _on_window_draw(self, widget, cr):
+        w = widget.get_allocated_width()
+        h = widget.get_allocated_height()
+        if self._xuan_cache is None or self._xuan_cache.get_width() != w or self._xuan_cache.get_height() != h:
+            self._xuan_cache = _make_xuan_surface(max(w, 1), max(h, 1))
+        cr.set_source_surface(self._xuan_cache, 0, 0)
+        cr.paint()
+        return False
 
     def _build_liuyao_page(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
