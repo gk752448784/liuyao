@@ -10,6 +10,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, Gio
 import cairo
 from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
+from chenggu import get_verse
 from lunar import lunar_time_info, SHICHEN_NAMES
 
 
@@ -127,6 +128,23 @@ row:selected {
     border-color: rgba(31, 27, 22, 0.10);
     color: #1f1b16;
     box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+}
+row:selected label {
+    color: #1f1b16;
+}
+row:selected .muted {
+    color: #7a7064;
+}
+.verse-box {
+    background-color: #f6f2ea;
+    border: 1px solid rgba(31, 27, 22, 0.08);
+    border-radius: 8px;
+    padding: 12px 16px;
+}
+.verse-text {
+    color: #2b251e;
+    font-size: 14px;
+    font-weight: 400;
 }
 row:focus {
     outline: 2px solid #22382f;
@@ -1007,6 +1025,14 @@ class Window(Gtk.ApplicationWindow):
         self.cg_source_label = label('输入出生年月日与时辰后点击「称骨测算」', 'secondary', 'tnum')
         page.pack_start(self.cg_source_label, False, False, 0)
 
+        verse_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        verse_box.get_style_context().add_class('verse-box')
+        verse_box.pack_start(label('称骨评语', 'muted'), False, False, 0)
+        self.cg_verse_label = label('测算后显示传统称骨歌评语', 'muted')
+        self.cg_verse_label.set_line_wrap(True)
+        verse_box.pack_start(self.cg_verse_label, False, False, 0)
+        page.pack_start(verse_box, False, False, 0)
+
         page.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
 
         footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1279,6 +1305,11 @@ class Window(Gtk.ApplicationWindow):
             self.cg_shichen.set_active(rec['shichen'] - 1)
             self.bone_board.set_record(rec)
             self.cg_source_label.set_text(f"{rec['source_label']} · {rec.get('gender', '通用')}")
+            verse = rec.get('verse') or get_verse(rec['total_qian'])
+            vctx = self.cg_verse_label.get_style_context()
+            vctx.remove_class('muted')
+            vctx.add_class('verse-text')
+            self.cg_verse_label.set_text(verse or '暂无对应评语')
             self.cg_cast_button.set_sensitive(False)
             self.cg_cast_button.set_label('已保存测算')
             self.cg_copy_button.set_sensitive(True)
@@ -1290,6 +1321,10 @@ class Window(Gtk.ApplicationWindow):
             self.cg_shichen.set_sensitive(True)
             self.bone_board.set_record(None)
             self.cg_source_label.set_text('输入出生年月日与时辰后点击「称骨测算」')
+            vctx = self.cg_verse_label.get_style_context()
+            vctx.remove_class('verse-text')
+            vctx.add_class('muted')
+            self.cg_verse_label.set_text('测算后显示传统称骨歌评语')
             self.cg_cast_button.set_sensitive(True)
             self.cg_cast_button.set_label('称骨测算')
             self.cg_copy_button.set_sensitive(False)

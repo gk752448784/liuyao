@@ -5,7 +5,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 from lunar import lunar_time_info
-from chenggu import compute_chenggu
+from chenggu import compute_chenggu, get_verse
 
 
 NAMES = {6: '老阴 · 动爻', 7: '少阳', 8: '少阴', 9: '老阳 · 动爻'}
@@ -120,11 +120,13 @@ def _export_chenggu(record):
     ]
     for p in pillars:
         lines.append(f"{p['name']}（{p['label']}）：{p['text']}")
+    verse = record.get('verse') or get_verse(record['total_qian'])
     lines.extend([
         '',
         f"总骨重：{record['total_text']}（合 {record['total_qian'] / 10:.1f} 两）",
+        f"传统称骨歌：{verse}",
         '',
-        '请依据以上称骨原始明细，给出对应的传统称骨歌原文与白话解读；若男命/女命版本存在差异请一并说明。',
+        '请依据以上称骨原始明细与称骨歌，给出白话解读；若男命/女命版本存在差异请一并说明。',
     ])
     return '\n'.join(lines)
 

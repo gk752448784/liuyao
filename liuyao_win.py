@@ -9,6 +9,7 @@ import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
+from chenggu import get_verse
 from lunar import lunar_time_info, SHICHEN_NAMES
 
 
@@ -692,7 +693,17 @@ class LiuyaoApp:
 
         self.cg_source_label = tk.Label(self.cg_page, text='输入出生年月日与时辰后点击「称骨测算」',
                                         bg=COLORS['panel'], fg=COLORS['secondary'], font=(self.font_ui, 9), anchor='w')
-        self.cg_source_label.pack(fill='x', pady=(0, 12))
+        self.cg_source_label.pack(fill='x', pady=(0, 8))
+
+        verse_box = tk.Frame(self.cg_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
+                             highlightthickness=1, padx=14, pady=10)
+        verse_box.pack(fill='x', pady=(0, 12))
+        tk.Label(verse_box, text='称骨评语', bg=COLORS['tray'], fg=COLORS['muted'],
+                 font=(self.font_ui, 8), anchor='w').pack(fill='x', pady=(0, 4))
+        self.cg_verse_label = tk.Label(verse_box, text='测算后显示传统称骨歌评语',
+                                       bg=COLORS['tray'], fg=COLORS['muted'],
+                                       font=(self.font_ui, 10), anchor='w', justify='left', wraplength=540)
+        self.cg_verse_label.pack(fill='x')
 
         tk.Frame(self.cg_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(0, 16))
 
@@ -1008,6 +1019,8 @@ class LiuyaoApp:
             self.cg_shichen_var.set(self.cg_shichen_options[rec['shichen'] - 1])
             self.bone_board.set_record(rec)
             self.cg_source_label.configure(text=f"{rec['source_label']} · {gender}")
+            verse = rec.get('verse') or get_verse(rec['total_qian'])
+            self.cg_verse_label.configure(text=verse or '暂无对应评语', fg=COLORS['text'])
             self.cg_cast_button.configure(state='disabled', bg=COLORS['primary_disabled'], text='已保存测算')
             self.cg_copy_button.configure(state='normal', bg=COLORS['panel'])
         else:
@@ -1018,6 +1031,7 @@ class LiuyaoApp:
             self.cg_shichen.configure(state='readonly')
             self.bone_board.set_record(None)
             self.cg_source_label.configure(text='输入出生年月日与时辰后点击「称骨测算」')
+            self.cg_verse_label.configure(text='测算后显示传统称骨歌评语', fg=COLORS['muted'])
             self.cg_cast_button.configure(state='normal', bg=COLORS['primary'], text='称骨测算')
             self.cg_copy_button.configure(state='disabled', bg=COLORS['disabled_bg'])
 
