@@ -1299,6 +1299,12 @@ class Window(Gtk.ApplicationWindow):
             self.cg_question.set_text(rec['question'])
             self.cg_question.set_editable(False)
             self.cg_timestamp.set_text(rec['started'].replace('T', ' '))
+            y = rec.get('input_year', rec['lunar_year'])
+            m = rec.get('input_month', rec['lunar_month'])
+            d = rec.get('input_day', rec['lunar_day'])
+            self.cg_year.set_text(str(y))
+            self.cg_month.set_text(str(m))
+            self.cg_day.set_text(str(d))
             for e in (self.cg_year, self.cg_month, self.cg_day):
                 e.set_editable(False)
             self.cg_shichen.set_sensitive(False)

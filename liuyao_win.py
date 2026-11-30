@@ -1013,7 +1013,14 @@ class LiuyaoApp:
             self.cg_question_var.set(rec['question'])
             self.cg_question.configure(state='readonly')
             self.cg_timestamp.configure(text=rec['started'].replace('T', ' '))
-            for e in (self.cg_year, self.cg_month, self.cg_day):
+            y = rec.get('input_year', rec['lunar_year'])
+            m = rec.get('input_month', rec['lunar_month'])
+            d = rec.get('input_day', rec['lunar_day'])
+            for e, v, val in ((self.cg_year, self.cg_year_var, y),
+                              (self.cg_month, self.cg_month_var, m),
+                              (self.cg_day, self.cg_day_var, d)):
+                e.configure(state='normal')
+                v.set(str(val))
                 e.configure(state='readonly')
             self.cg_shichen.configure(state='disabled')
             self.cg_shichen_var.set(self.cg_shichen_options[rec['shichen'] - 1])

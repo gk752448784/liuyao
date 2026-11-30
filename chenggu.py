@@ -146,6 +146,9 @@ def compute_chenggu(calendar, year, month, day, shichen):
 
     return dict(
         calendar=calendar,
+        input_year=year,
+        input_month=month,
+        input_day=day,
         source_label=source_label,
         lunar_year=lunar_year,
         lunar_month=lunar_month,
