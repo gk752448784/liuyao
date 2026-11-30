@@ -27,7 +27,7 @@ def install():
     if not data.is_absolute():
         raise ValueError('XDG_DATA_HOME 必须为绝对路径')
     destination = data / 'liuyao/app'
-    for name in ('lunar.py', 'chenggu.py', 'core.py', 'liuyao.py'):
+    for name in ('lunar.py', 'chenggu.py', 'daliuren.py', 'core.py', 'liuyao.py'):
         write(destination / name, (source / name).read_text(encoding='utf-8'))
     script = destination / 'liuyao.py'
     launcher = Path.home() / '.local/bin/liuyao'

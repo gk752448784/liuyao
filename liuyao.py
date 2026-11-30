@@ -11,6 +11,7 @@ from gi.repository import Gtk, Gdk, Gio
 import cairo
 from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
 from chenggu import get_verse
+from daliuren import four_pillars_and_general, STEMS as DLR_STEMS, BRANCHES as DLR_BRANCHES, YUEJIANG_NAMES
 from lunar import lunar_time_info, SHICHEN_NAMES
 
 
@@ -94,13 +95,13 @@ window {
     padding: 24px;
     box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
 }
-#coin-tray, #xlr-board-wrap, #cg-board-wrap {
+#coin-tray, #xlr-board-wrap, #cg-board-wrap, #dlr-board-wrap {
     background-color: #f6f2ea;
     border: 1px solid rgba(31, 27, 22, 0.08);
     border-radius: 8px;
     padding: 12px 20px;
 }
-#xlr-board-wrap, #cg-board-wrap {
+#xlr-board-wrap, #cg-board-wrap, #dlr-board-wrap {
     padding: 12px;
 }
 #history-wrap {
@@ -205,23 +206,23 @@ button:disabled {
     background-color: #f2eee6;
     border-color: rgba(31, 27, 22, 0.06);
 }
-#primary, #xlr-primary, #cg-primary {
+#primary, #xlr-primary, #cg-primary, #dlr-primary {
     background-color: #22382f;
     color: #fdfbf7;
     border-color: #22382f;
     font-weight: 500;
     padding: 12px 24px;
 }
-#primary:hover, #xlr-primary:hover, #cg-primary:hover {
+#primary:hover, #xlr-primary:hover, #cg-primary:hover, #dlr-primary:hover {
     background-color: #2d4a3e;
     border-color: #2d4a3e;
 }
-#primary:disabled, #xlr-primary:disabled, #cg-primary:disabled {
+#primary:disabled, #xlr-primary:disabled, #cg-primary:disabled, #dlr-primary:disabled {
     background-color: #b8b1a5;
     border-color: #b8b1a5;
     color: #fdfbf7;
 }
-#secondary-action, #xlr-copy, #cg-copy {
+#secondary-action, #xlr-copy, #cg-copy, #dlr-copy {
     padding: 12px 20px;
 }
 .danger {
@@ -640,6 +641,157 @@ class BoneScaleBoard(Gtk.DrawingArea):
         cr.new_path()
 
 
+# Perimeter (row, col) positions for earthly branches 0(子)..11(亥) in traditional 4x4 Liuren plate
+DLR_RING = {
+    5: (0, 0), 6: (0, 1), 7: (0, 2), 8: (0, 3),
+    4: (1, 0),                       9: (1, 3),
+    3: (2, 0),                      10: (2, 3),
+    2: (3, 0), 1: (3, 1), 0: (3, 2), 11: (3, 3),
+}
+
+
+class LiurenBoard(Gtk.DrawingArea):
+    """Traditional Da Liuren 4x4 perimeter sky-earth plate + Four Lessons + Three Transmissions."""
+
+    def __init__(self):
+        super().__init__()
+        self.record = None
+        self.set_size_request(520, 256)
+        self.connect('draw', self.on_draw)
+
+    def set_record(self, record):
+        self.record = record
+        self.queue_draw()
+
+    def on_draw(self, widget, cr):
+        width = widget.get_allocated_width()
+        height = widget.get_allocated_height()
+        gap = 8
+        plate_w = min(height, width * 0.56)
+        right_x = plate_w + 16
+        right_w = max(180, width - right_x)
+
+        # Left: 4x4 perimeter plate
+        cell_gap = 4
+        cell_s = (plate_w - cell_gap * 3) / 4
+        for eb, (r, c) in DLR_RING.items():
+            x = c * (cell_s + cell_gap)
+            y = r * (cell_s + cell_gap)
+            cr.save()
+            cr.new_path()
+            _rounded_rect(cr, x + 0.5, y + 0.5, cell_s - 1, cell_s - 1, 5)
+            cr.set_source_rgb(0.992, 0.984, 0.969)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
+            cr.set_line_width(1.0)
+            cr.stroke()
+
+            # Earth branch muted top-left
+            self._text(cr, x + 6, y + 14, DLR_BRANCHES[eb], 9.5, (0.478, 0.439, 0.392, 0.72))
+            if self.record:
+                sky_ch = self.record['sky_board'][eb]
+                gen_ch = self.record['generals_by_earth'][eb]
+                self._center_text(cr, x, cell_s, y + cell_s * 0.62, sky_ch, 15.0, (0.122, 0.106, 0.086, 1.0))
+                gen_rgba = (0.651, 0.239, 0.184, 1.0) if gen_ch == '贵' else (0.133, 0.220, 0.184, 0.90)
+                self._text(cr, x + cell_s - 16, y + 14, gen_ch, 10.5, gen_rgba)
+            else:
+                self._center_text(cr, x, cell_s, y + cell_s * 0.62, '·', 14.0, (0.478, 0.439, 0.392, 0.4))
+            cr.restore()
+
+        # Center hollow of 4x4 plate
+        cx = cell_s + cell_gap
+        cy = cell_s + cell_gap
+        cw = cell_s * 2 + cell_gap
+        ch = cell_s * 2 + cell_gap
+        cr.save()
+        if self.record:
+            p = self.record['pillars']
+            self._center_text(cr, cx, cw, cy + ch * 0.22, f'{p[0]} {p[1]}', 11.0, (0.361, 0.325, 0.278, 1.0))
+            self._center_text(cr, cx, cw, cy + ch * 0.40, f'{p[2]} {p[3]}', 11.0, (0.122, 0.106, 0.086, 1.0))
+            self._center_text(
+                cr, cx, cw, cy + ch * 0.60,
+                f"{self.record['yue_jiang']}将加{self.record['zhan_shi']}时 · {self.record['guiren_mode']}",
+                10.5, (0.133, 0.220, 0.184, 1.0),
+            )
+            self._center_text(cr, cx, cw, cy + ch * 0.78, self.record['keti'], 12.0, (0.651, 0.239, 0.184, 1.0))
+            self._center_text(
+                cr, cx, cw, cy + ch * 0.93, f"空：{' '.join(self.record['xunkong'])}",
+                9.5, (0.478, 0.439, 0.392, 0.95),
+            )
+        else:
+            self._center_text(cr, cx, cw, cy + ch * 0.46, '天地盘', 13.0, (0.478, 0.439, 0.392, 0.7))
+            self._center_text(cr, cx, cw, cy + ch * 0.64, '待起课', 11.0, (0.478, 0.439, 0.392, 0.5))
+        cr.restore()
+
+        # Right top: Four Lessons (四课)
+        top_h = (height - gap) * 0.48
+        bot_y = top_h + gap
+        bot_h = height - bot_y
+
+        cr.save()
+        cr.new_path()
+        _rounded_rect(cr, right_x + 0.5, 0.5, right_w - 1, top_h - 1, 6)
+        cr.set_source_rgb(0.992, 0.984, 0.969)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
+        cr.set_line_width(1.0)
+        cr.stroke()
+        self._text(cr, right_x + 12, 18, '四课（右起一至四）', 10.5, (0.478, 0.439, 0.392, 0.9))
+        if self.record:
+            col_w = (right_w - 24) / 4
+            for i, lesson in enumerate(reversed(self.record['sike'])):
+                lx = right_x + 12 + i * col_w
+                gen_rgba = (0.651, 0.239, 0.184, 1.0) if lesson['general'] == '贵' else (0.133, 0.220, 0.184, 0.9)
+                self._center_text(cr, lx, col_w, top_h * 0.38, lesson['general'], 11.0, gen_rgba)
+                self._center_text(cr, lx, col_w, top_h * 0.62, lesson['upper'], 15.0, (0.122, 0.106, 0.086, 1.0))
+                self._center_text(cr, lx, col_w, top_h * 0.85, lesson['lower'], 13.0, (0.361, 0.325, 0.278, 1.0))
+        else:
+            self._center_text(cr, right_x, right_w, top_h * 0.60, '待排四课', 12.0, (0.478, 0.439, 0.392, 0.55))
+        cr.restore()
+
+        # Right bottom: Three Transmissions (三传)
+        cr.save()
+        cr.new_path()
+        _rounded_rect(cr, right_x + 0.5, bot_y + 0.5, right_w - 1, bot_h - 1, 6)
+        cr.set_source_rgb(0.992, 0.984, 0.969)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.122, 0.106, 0.086, 0.10)
+        cr.set_line_width(1.0)
+        cr.stroke()
+        self._text(cr, right_x + 12, bot_y + 18, '三传', 10.5, (0.478, 0.439, 0.392, 0.9))
+        if self.record:
+            row_h = (bot_h - 26) / 3
+            for idx, s in enumerate(self.record['sanchuan']):
+                ry = bot_y + 24 + idx * row_h + row_h * 0.56
+                is_first = idx == 0
+                color = (0.651, 0.239, 0.184, 1.0) if is_first else (0.122, 0.106, 0.086, 1.0)
+                kong = ' · 空' if s['kong'] else ''
+                line_text = f"{s['stage']}　{s['liuqin']} {s['branch']}　{s['general']}{kong}"
+                self._text(cr, right_x + 14, ry, line_text, 13.0, color)
+        else:
+            self._center_text(cr, right_x, right_w, bot_y + bot_h * 0.60, '待取三传', 12.0, (0.478, 0.439, 0.392, 0.55))
+        cr.restore()
+
+    @staticmethod
+    def _text(cr, x, y, text, size, rgba):
+        cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(size)
+        cr.set_source_rgba(*rgba)
+        cr.move_to(x, y)
+        cr.show_text(text)
+        cr.new_path()
+
+    @staticmethod
+    def _center_text(cr, x, w, y, text, size, rgba):
+        cr.select_font_face('Noto Sans CJK SC', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(size)
+        cr.set_source_rgba(*rgba)
+        ext = cr.text_extents(text)
+        cr.move_to(x + (w - ext.width) / 2 - ext.x_bearing, y + ext.height / 2)
+        cr.show_text(text)
+        cr.new_path()
+
+
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app, store):
         super().__init__(application=app, title='指间 · 推步记')
@@ -650,6 +802,7 @@ class Window(Gtk.ApplicationWindow):
         self.xlr_method = 'time'
         self.cg_calendar = 'solar'
         self.cg_gender = '通用'
+        self.dlr_mode = 'now'
         self._syncing_tabs = False
         self.set_default_size(960, 720)
         self.set_size_request(864, 664)
@@ -680,12 +833,17 @@ class Window(Gtk.ApplicationWindow):
         self.tab_cg = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '称骨')
         self.tab_cg.set_mode(False)
         self.tab_cg.get_style_context().add_class('seg-btn')
+        self.tab_dlr = Gtk.RadioButton.new_with_label_from_widget(self.tab_liuyao, '大六壬')
+        self.tab_dlr.set_mode(False)
+        self.tab_dlr.get_style_context().add_class('seg-btn')
         self.tab_liuyao.connect('toggled', lambda b: self._on_tab_toggled('liuyao', b))
         self.tab_xlr.connect('toggled', lambda b: self._on_tab_toggled('xiaoliuren', b))
         self.tab_cg.connect('toggled', lambda b: self._on_tab_toggled('chenggu', b))
+        self.tab_dlr.connect('toggled', lambda b: self._on_tab_toggled('daliuren', b))
         tab_track.pack_start(self.tab_liuyao, False, False, 0)
         tab_track.pack_start(self.tab_xlr, False, False, 0)
         tab_track.pack_start(self.tab_cg, False, False, 0)
+        tab_track.pack_start(self.tab_dlr, False, False, 0)
         header.pack_end(tab_track, False, False, 0)
         outer.pack_start(header, False, False, 0)
 
@@ -740,6 +898,7 @@ class Window(Gtk.ApplicationWindow):
         self._build_liuyao_page()
         self._build_xlr_page()
         self._build_cg_page()
+        self._build_dlr_page()
 
         self.status = label('每次起卦自动保存，关闭后可继续', 'muted')
         self.status.set_line_wrap(True)
@@ -1069,6 +1228,97 @@ class Window(Gtk.ApplicationWindow):
             self.current = None
         self.render()
 
+    def _build_dlr_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+
+        q_block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        q_head = Gtk.Box(spacing=12)
+        q_head.pack_start(label('所问事项', 'section'), False, False, 0)
+        self.dlr_timestamp = label('起课时记录本地时间与时区', 'muted', 'mono', xalign=1)
+        q_head.pack_end(self.dlr_timestamp, True, True, 0)
+        q_block.pack_start(q_head, False, False, 0)
+        self.dlr_question = Gtk.Entry()
+        self.dlr_question.set_placeholder_text('选填，例如：本月合作推进如何')
+        self.dlr_question.set_max_length(500)
+        q_block.pack_start(self.dlr_question, False, False, 0)
+        page.pack_start(q_block, False, False, 0)
+
+        ctrl_row = Gtk.Box(spacing=12)
+        mode_track = Gtk.Box(spacing=4)
+        mode_track.get_style_context().add_class('seg-track')
+        self.dlr_m_now = Gtk.RadioButton.new_with_label(None, '实时起课')
+        self.dlr_m_now.set_mode(False)
+        self.dlr_m_now.get_style_context().add_class('seg-btn')
+        self.dlr_m_custom = Gtk.RadioButton.new_with_label_from_widget(self.dlr_m_now, '指定时间')
+        self.dlr_m_custom.set_mode(False)
+        self.dlr_m_custom.get_style_context().add_class('seg-btn')
+        self.dlr_m_now.connect('toggled', lambda b: self._on_dlr_mode('now', b))
+        self.dlr_m_custom.connect('toggled', lambda b: self._on_dlr_mode('custom', b))
+        mode_track.pack_start(self.dlr_m_now, False, False, 0)
+        mode_track.pack_start(self.dlr_m_custom, False, False, 0)
+        ctrl_row.pack_start(mode_track, False, False, 0)
+
+        self.dlr_input_stack = Gtk.Stack()
+        self.dlr_input_stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.dlr_now_hint = label('', 'secondary', 'tnum', xalign=1)
+        self.dlr_input_stack.add_named(self.dlr_now_hint, 'now')
+
+        custom_box = Gtk.Box(spacing=6)
+        self.dlr_year = Gtk.Entry()
+        self.dlr_month = Gtk.Entry()
+        self.dlr_day = Gtk.Entry()
+        self.dlr_hour = Gtk.Entry()
+        for e, w, ml, ph in (
+            (self.dlr_year, 5, 4, '2026'),
+            (self.dlr_month, 3, 2, '11'),
+            (self.dlr_day, 3, 2, '30'),
+            (self.dlr_hour, 3, 2, '15'),
+        ):
+            e.get_style_context().add_class('num-entry')
+            e.get_style_context().add_class('mono')
+            e.set_width_chars(w)
+            e.set_max_length(ml)
+            e.set_placeholder_text(ph)
+        for widget in (self.dlr_year, label('年', 'muted'), self.dlr_month, label('月', 'muted'),
+                       self.dlr_day, label('日', 'muted'), self.dlr_hour, label('时', 'muted')):
+            custom_box.pack_start(widget, False, False, 0)
+        self.dlr_input_stack.add_named(custom_box, 'custom')
+        ctrl_row.pack_end(self.dlr_input_stack, True, True, 0)
+        page.pack_start(ctrl_row, False, False, 0)
+
+        board_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        board_wrap.set_name('dlr-board-wrap')
+        self.liuren_board = LiurenBoard()
+        board_wrap.pack_start(self.liuren_board, True, True, 0)
+        page.pack_start(board_wrap, True, True, 0)
+
+        page.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        actions = Gtk.Box(spacing=12)
+        self.dlr_cast_button = Gtk.Button(label='起大六壬课')
+        self.dlr_cast_button.set_name('dlr-primary')
+        self.dlr_cast_button.connect('clicked', self.cast_dlr)
+        self.dlr_copy_button = Gtk.Button(label='复制给 AI')
+        self.dlr_copy_button.set_name('dlr-copy')
+        self.dlr_copy_button.connect('clicked', self.copy)
+        actions.pack_start(self.dlr_cast_button, True, True, 0)
+        actions.pack_start(self.dlr_copy_button, False, False, 0)
+        footer.pack_start(actions, False, False, 0)
+        footer.pack_start(label('中气换月将 · 九宗门取三传（《大六壬指南》）· 朱砂标初传与贵人', 'muted'), False, False, 0)
+        page.pack_start(footer, False, False, 0)
+
+        self.stack.add_named(page, 'daliuren')
+
+    def _on_dlr_mode(self, mode, button):
+        if self._syncing_tabs or not button.get_active():
+            return
+        self.dlr_mode = mode
+        if self.current and self.current.get('kind') == 'daliuren':
+            self.history.unselect_all()
+            self.current = None
+        self.render()
+
     def _on_tab_toggled(self, tab_name, button):
         if self._syncing_tabs or not button.get_active():
             return
@@ -1116,6 +1366,8 @@ class Window(Gtk.ApplicationWindow):
                 state_text = f"{mode_tag}·{record['steps'][2]}"
             elif record.get('kind') == 'chenggu':
                 state_text = f"称骨·{record['total_text']}"
+            elif record.get('kind') == 'daliuren':
+                state_text = f"六壬·{record['keti']}"
             else:
                 count = len(record['casts'])
                 state_text = f'六爻·{count}/6'
@@ -1143,6 +1395,8 @@ class Window(Gtk.ApplicationWindow):
                 self.cg_gender = self.current.get('gender', '通用')
                 (self.cg_cal_solar if self.cg_calendar == 'solar' else self.cg_cal_lunar).set_active(True)
                 self.cg_gen_buttons.get(self.cg_gender, self.cg_gen_buttons['通用']).set_active(True)
+            elif kind == 'daliuren':
+                self.tab_dlr.set_active(True)
             else:
                 self.tab_liuyao.set_active(True)
             self._syncing_tabs = False
@@ -1151,6 +1405,8 @@ class Window(Gtk.ApplicationWindow):
                 self.status.set_text('已载入小六壬记录 · 可复制给 AI')
             elif kind == 'chenggu':
                 self.status.set_text('已载入称骨记录 · 可复制给 AI')
+            elif kind == 'daliuren':
+                self.status.set_text('已载入大六壬记录 · 可复制给 AI')
             else:
                 self.status.set_text('已载入记录 · ' + ('可复制给 AI' if len(self.current['casts']) == 6 else '可继续抛币'))
 
@@ -1172,6 +1428,11 @@ class Window(Gtk.ApplicationWindow):
             self.render()
             self.cg_year.grab_focus()
             self.status.set_text('新的称骨测算 · 之前的记录已保留在左侧')
+        elif self.active_tab == 'daliuren':
+            self.dlr_question.set_text('')
+            self.render()
+            self.dlr_question.grab_focus()
+            self.status.set_text('新起大六壬课 · 之前的记录已保留在左侧')
         else:
             self.question.set_text('')
             self.render()
@@ -1188,6 +1449,10 @@ class Window(Gtk.ApplicationWindow):
             self.subtitle.set_text('四柱称骨计重，保留原始明细')
             self.new_button.set_label('＋ 新的测算')
             self._render_chenggu()
+        elif self.active_tab == 'daliuren':
+            self.subtitle.set_text('中气换将，九宗门取三传')
+            self.new_button.set_label('＋ 新起一课')
+            self._render_daliuren()
         else:
             self.subtitle.set_text('三枚硬币，六次成卦，保留原始记录')
             self.new_button.set_label('＋ 新起一卦')
@@ -1335,6 +1600,35 @@ class Window(Gtk.ApplicationWindow):
             self.cg_cast_button.set_label('称骨测算')
             self.cg_copy_button.set_sensitive(False)
 
+    def _render_daliuren(self):
+        rec = self.current if (self.current and self.current.get('kind') == 'daliuren') else None
+        self.dlr_input_stack.set_visible_child_name('now' if rec else self.dlr_mode)
+        if rec:
+            self.dlr_question.set_text(rec['question'])
+            self.dlr_question.set_editable(False)
+            self.dlr_timestamp.set_text(rec['started'].replace('T', ' '))
+            self.dlr_now_hint.set_text(
+                f"{rec['yue_jiang']}将（{rec['yue_jiang_name']}）加{rec['zhan_shi']}时 · {rec['keti']}"
+            )
+            self.liuren_board.set_record(rec)
+            self.dlr_cast_button.set_sensitive(False)
+            self.dlr_cast_button.set_label('本课已完成')
+            self.dlr_copy_button.set_sensitive(True)
+        else:
+            self.dlr_question.set_editable(True)
+            self.dlr_timestamp.set_text('起课时记录本地时间与时区')
+            if self.dlr_mode == 'now':
+                now = datetime.now().astimezone()
+                info = four_pillars_and_general(now)
+                yj = DLR_BRANCHES[info['yue_jiang']]
+                zs = DLR_BRANCHES[info['hour'][1]]
+                ds = DLR_STEMS[info['day'][0]] + DLR_BRANCHES[info['day'][1]]
+                self.dlr_now_hint.set_text(f"当前：{ds}日 · {yj}将（{YUEJIANG_NAMES[info['yue_jiang']]}）加{zs}时")
+            self.liuren_board.set_record(None)
+            self.dlr_cast_button.set_sensitive(True)
+            self.dlr_cast_button.set_label('起大六壬课')
+            self.dlr_copy_button.set_sensitive(False)
+
     def confirm(self, title, detail, action_label):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
                                    buttons=Gtk.ButtonsType.NONE, text=title)
@@ -1441,6 +1735,27 @@ class Window(Gtk.ApplicationWindow):
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.status.set_text(f'测算失败：{exc}')
 
+    def cast_dlr(self, *_):
+        try:
+            target = None
+            if self.dlr_mode == 'custom':
+                raw = [e.get_text().strip() for e in (self.dlr_year, self.dlr_month, self.dlr_day, self.dlr_hour)]
+                if any(not s or not s.isdigit() for s in raw):
+                    raise ValueError('请完整输入年、月、日、时（0–23）')
+                y, m, d, h = (int(s) for s in raw)
+                tz = datetime.now().astimezone().tzinfo
+                target = datetime(y, m, d, h, 0, tzinfo=tz)
+            self.current = self.store.add_daliuren(self.dlr_question.get_text(), dt=target)
+            self.reload_history()
+            for row in self.history.get_children():
+                if row.record['id'] == self.current['id']:
+                    self.history.select_row(row)
+                    break
+            self.render()
+            self.status.set_text(f"大六壬已起课（{self.current['keti']}）· 可复制给 AI")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.status.set_text(f'起课失败：{exc}')
+
     def copy(self, *_):
         if not self.current:
             return
@@ -1454,6 +1769,11 @@ class Window(Gtk.ApplicationWindow):
             clipboard.set_text(export_text(self.current), -1)
             clipboard.store()
             self.status.set_text('已复制称骨四项骨重明细与总骨重')
+        elif self.current.get('kind') == 'daliuren':
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(export_text(self.current), -1)
+            clipboard.store()
+            self.status.set_text('已复制大六壬四柱、天地盘、四课与三传')
         elif len(self.current['casts']) == 6:
             clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
             clipboard.set_text(export_text(self.current), -1)

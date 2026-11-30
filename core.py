@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 from lunar import lunar_time_info
 from chenggu import compute_chenggu, get_verse
+from daliuren import compute_daliuren, BRANCHES as DLR_BRANCHES
 
 
 NAMES = {6: '老阴 · 动爻', 7: '少阳', 8: '少阴', 9: '老阳 · 动爻'}
@@ -55,6 +56,8 @@ def export_text(record):
         return _export_xiaoliuren(record)
     if kind == 'chenggu':
         return _export_chenggu(record)
+    if kind == 'daliuren':
+        return _export_daliuren(record)
     return _export_liuyao(record)
 
 
@@ -131,6 +134,38 @@ def _export_chenggu(record):
     return '\n'.join(lines)
 
 
+def _export_daliuren(record):
+    p = record['pillars']
+    sike_upper = '　'.join(k['upper'] for k in reversed(record['sike']))
+    sike_lower = '　'.join(k['lower'] for k in reversed(record['sike']))
+    sike_gen = '　'.join(k['general'] for k in reversed(record['sike']))
+    lines = [
+        f"问题：{record['question'] or '未填写'}",
+        f"起课时间：{record['started']}",
+        f"四柱：{p[0]}年　{p[1]}月　{p[2]}日　{p[3]}时（旬空：{'、'.join(record['xunkong'])}）",
+        f"月将占时：{record['yue_jiang']}将（{record['yue_jiang_name']}）加{record['zhan_shi']}时 · {record['guiren_mode']} · 课体：{record['keti']}",
+        '历法规则：节气换月、中气换月将（天文黄经推算），九宗门按《大六壬指南》取三传。',
+        '',
+        '四课（自右向左：一课至四课）：',
+        f'天将：{sike_gen}',
+        f'上神：{sike_upper}',
+        f'下神：{sike_lower}',
+        '',
+        '三传：',
+    ]
+    for s in record['sanchuan']:
+        kong = '（空）' if s['kong'] else ''
+        lines.append(f"{s['stage']}：{s['liuqin']} {s['branch']} · {s['general']}{kong}")
+    sky_pairs = '、'.join(f"{DLR_BRANCHES[i]}上{record['sky_board'][i]}({record['generals_by_earth'][i]})" for i in range(12))
+    lines.extend([
+        '',
+        f'天地盘（地盘上临天盘与天将）：{sky_pairs}',
+        '',
+        '请依据以上大六壬排盘进行断课解读，结合课体、四课、三传、天将与神煞说明思路；不确定处请明确指出。',
+    ])
+    return '\n'.join(lines)
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -170,6 +205,16 @@ class Store:
                 items.append(dict(
                     id=r[0],
                     kind='chenggu',
+                    question=r[1],
+                    started=r[2],
+                    casts=[],
+                    **data,
+                ))
+            elif kind == 'daliuren':
+                data = json.loads(r[5])
+                items.append(dict(
+                    id=r[0],
+                    kind='daliuren',
                     question=r[1],
                     started=r[2],
                     casts=[],
@@ -256,6 +301,18 @@ class Store:
                 (question, started, json.dumps(result, ensure_ascii=False)),
             ).lastrowid
         return dict(id=record_id, kind='chenggu', question=question, started=started, casts=[], **result)
+
+    def add_daliuren(self, question, dt=None, yue_jiang_override=None, is_day_override=None):
+        target = dt or datetime.now().astimezone()
+        chart = compute_daliuren(target, yue_jiang_override=yue_jiang_override, is_day_override=is_day_override)
+        started = target.isoformat(timespec='seconds')
+        question = question.strip()
+        with self.db:
+            record_id = self.db.execute(
+                "INSERT INTO records(question, started, casts, kind, payload) VALUES (?, ?, '[]', 'daliuren', ?)",
+                (question, started, json.dumps(chart, ensure_ascii=False)),
+            ).lastrowid
+        return dict(id=record_id, kind='daliuren', question=question, started=started, casts=[], **chart)
 
     def delete(self, record_id):
         with self.db:

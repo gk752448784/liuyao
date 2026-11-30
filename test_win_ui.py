@@ -109,6 +109,22 @@ with tempfile.TemporaryDirectory() as folder:
     cg_clip = root2.clipboard_get()
     assert '三两八钱' in cg_clip
 
+    # Exercise Da Liuren on Tkinter UI
+    restored.switch_tab('daliuren')
+    restored.set_dlr_mode('custom')
+    restored.dlr_question_var.set('Tkinter 大六壬测试')
+    restored.dlr_year_var.set('2026')
+    restored.dlr_month_var.set('11')
+    restored.dlr_day_var.set('30')
+    restored.dlr_hour_var.set('15')
+    restored.cast_dlr()
+    root2.update()
+    assert len(store.records()) == 3
+    assert restored.current['keti'] == '返吟·比用'
+    restored.copy()
+    dlr_clip = root2.clipboard_get()
+    assert '寅将（功曹）加申时' in dlr_clip
+
     root2.destroy()
     store.close()
-    print('PASS: Tkinter 六爻 + 小六壬 + 称骨全部通过。')
+    print('PASS: Tkinter 六爻 + 小六壬 + 称骨 + 大六壬全部通过。')

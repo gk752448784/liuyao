@@ -143,6 +143,32 @@ with tempfile.TemporaryDirectory() as folder:
     pixbuf3 = Gdk.pixbuf_get_from_window(restored.get_window(), 0, 0, restored.get_allocated_width(), restored.get_allocated_height())
     pixbuf3.savev('/tmp/liuyao-cg.png', 'png', [], [])
 
+    # Exercise Da Liuren (custom datetime -> sky-earth plate + 4 lessons + 3 transmissions + screenshot)
+    restored.tab_dlr.set_active(True)
+    drain()
+    restored.dlr_m_custom.set_active(True)
+    drain()
+    restored.dlr_question.set_text('本月项目合作推进如何？')
+    restored.dlr_year.set_text('2026')
+    restored.dlr_month.set_text('11')
+    restored.dlr_day.set_text('30')
+    restored.dlr_hour.set_text('15')
+    restored.dlr_cast_button.clicked()
+    drain()
+    assert len(store.records()) == 3
+    assert restored.current['kind'] == 'daliuren'
+    assert restored.current['keti'] == '返吟·比用'
+    assert restored.dlr_copy_button.get_sensitive()
+    restored.dlr_copy_button.clicked()
+    dlr_clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+    assert '寅将（功曹）加申时' in dlr_clip
+    assert '官鬼 寅 · 后（空）' in dlr_clip
+    loop4 = GLib.MainLoop()
+    GLib.timeout_add(150, lambda: (loop4.quit(), False)[1])
+    loop4.run()
+    pixbuf4 = Gdk.pixbuf_get_from_window(restored.get_window(), 0, 0, restored.get_allocated_width(), restored.get_allocated_height())
+    pixbuf4.savev('/tmp/liuyao-dlr.png', 'png', [], [])
+
     restored.destroy()
     store.close()
-    print('PASS: GTK 六爻 + 小六壬 + 称骨全部通过。截图 /tmp/liuyao-ui.png, /tmp/liuyao-xlr.png, /tmp/liuyao-cg.png')
+    print('PASS: GTK 六爻 + 小六壬 + 称骨 + 大六壬全部通过。')

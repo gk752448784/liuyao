@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from core import Store, toss, export_text, compute_xiaoliuren
 from chenggu import compute_chenggu, format_weight, YEAR_WEIGHTS
+from daliuren import compute_daliuren, _compute_sanchuan, JIGONG
 from lunar import solar_to_lunar, shichen_index, lunar_time_info
 
 
@@ -141,6 +142,42 @@ class CoreTests(unittest.TestCase):
             loaded = store.records()[0]
             self.assertEqual(loaded['kind'], 'chenggu')
             self.assertEqual(loaded['total_qian'], 38)
+            store.close()
+
+    def test_daliuren_all_720_and_storage(self):
+        ketis = set()
+        for day_idx in range(60):
+            day_s, day_b = day_idx % 10, day_idx % 12
+            g = JIGONG[day_s]
+            for offset in range(12):
+                sky = lambda eb, o=offset: (eb + o) % 12
+                earth = lambda sb, o=offset: (sb - o) % 12
+                c1 = sky(g)
+                c2 = sky(c1)
+                c3 = sky(day_b)
+                c4 = sky(c3)
+                sc, kt = _compute_sanchuan(day_s, day_b, offset, 0, sky, earth,
+                                           [(c1, g), (c2, c1), (c3, day_b), (c4, c3)])
+                self.assertEqual(len(sc), 3)
+                ketis.add(kt)
+        for must_have in ('重审', '元首', '比用', '涉害', '遥克·蒿矢', '昴星·虎视', '别责', '八专', '伏吟', '返吟'):
+            self.assertIn(must_have, ketis)
+
+        dt = datetime(2026, 11, 30, 15, 14, tzinfo=timezone(timedelta(hours=8)))
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder) / 'records.sqlite3')
+            rec = store.add_daliuren('项目推进如何', dt=dt)
+            self.assertEqual(rec['pillars'], ['丙午', '己亥', '戊申', '庚申'])
+            self.assertEqual(rec['yue_jiang'], '寅')
+            self.assertEqual(rec['zhan_shi'], '申')
+            self.assertEqual(rec['keti'], '返吟·比用')
+            self.assertEqual([s['branch'] for s in rec['sanchuan']], ['寅', '申', '寅'])
+            text = export_text(rec)
+            self.assertIn('寅将（功曹）加申时', text)
+            self.assertIn('返吟·比用', text)
+            self.assertIn('官鬼 寅 · 后（空）', text)
+            loaded = store.records()[0]
+            self.assertEqual(loaded['kind'], 'daliuren')
             store.close()
 
 

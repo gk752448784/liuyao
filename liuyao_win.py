@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from core import Store, toss, export_text, NAMES, POSITIONS, XLR_MODES
 from chenggu import get_verse
+from daliuren import four_pillars_and_general, STEMS as DLR_STEMS, BRANCHES as DLR_BRANCHES, YUEJIANG_NAMES
 from lunar import lunar_time_info, SHICHEN_NAMES
 
 
@@ -299,6 +300,116 @@ class BoneScaleBoard(tk.Canvas):
             self.create_text(tcx, height * 0.62, text='待测算', fill=COLORS['muted'], font=(self.font_ui, 12))
 
 
+DLR_RING = {
+    5: (0, 0), 6: (0, 1), 7: (0, 2), 8: (0, 3),
+    4: (1, 0),                       9: (1, 3),
+    3: (2, 0),                      10: (2, 3),
+    2: (3, 0), 1: (3, 1), 0: (3, 2), 11: (3, 3),
+}
+
+
+class LiurenBoard(tk.Canvas):
+    """Da Liuren 4x4 sky-earth plate + Four Lessons + Three Transmissions on Tk Canvas."""
+
+    def __init__(self, master):
+        super().__init__(master, width=520, height=256, bg=COLORS['tray'],
+                         highlightthickness=0, bd=0)
+        self.record = None
+        self.font_ui = ui_font()
+        self.bind('<Configure>', lambda _e: self.redraw())
+        self.redraw()
+
+    def set_record(self, record):
+        self.record = record
+        self.redraw()
+
+    def redraw(self):
+        self.delete('all')
+        width = max(self.winfo_width(), 500)
+        height = max(self.winfo_height(), 248)
+        gap = 8
+        plate_w = min(height, width * 0.56)
+        right_x = plate_w + 16
+        right_w = max(180, width - right_x)
+
+        cell_gap = 4
+        cell_s = (plate_w - cell_gap * 3) / 4
+        for eb, (r, c) in DLR_RING.items():
+            x0 = c * (cell_s + cell_gap)
+            y0 = r * (cell_s + cell_gap)
+            x1, y1 = x0 + cell_s, y0 + cell_s
+            self.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1,
+                                  fill=COLORS['panel'], outline=COLORS['border'], width=1)
+            self.create_text(x0 + 6, y0 + 6, text=DLR_BRANCHES[eb], fill=COLORS['muted'],
+                             font=(self.font_ui, 7), anchor='nw')
+            if self.record:
+                sky_ch = self.record['sky_board'][eb]
+                gen_ch = self.record['generals_by_earth'][eb]
+                self.create_text((x0 + x1) / 2, y0 + cell_s * 0.62, text=sky_ch,
+                                 fill=COLORS['text'], font=(self.font_ui, 12))
+                gen_fg = COLORS['vermilion'] if gen_ch == '贵' else COLORS['primary']
+                self.create_text(x1 - 6, y0 + 6, text=gen_ch, fill=gen_fg,
+                                 font=(self.font_ui, 8), anchor='ne')
+            else:
+                self.create_text((x0 + x1) / 2, y0 + cell_s * 0.62, text='·',
+                                 fill=COLORS['muted'], font=(self.font_ui, 11))
+
+        cx = cell_s + cell_gap + (cell_s * 2 + cell_gap) / 2
+        cy = cell_s + cell_gap
+        ch = cell_s * 2 + cell_gap
+        if self.record:
+            p = self.record['pillars']
+            self.create_text(cx, cy + ch * 0.20, text=f'{p[0]} {p[1]}', fill=COLORS['secondary'], font=(self.font_ui, 9))
+            self.create_text(cx, cy + ch * 0.38, text=f'{p[2]} {p[3]}', fill=COLORS['text'], font=(self.font_ui, 9, 'bold'))
+            self.create_text(cx, cy + ch * 0.58,
+                             text=f"{self.record['yue_jiang']}将加{self.record['zhan_shi']}时 · {self.record['guiren_mode']}",
+                             fill=COLORS['primary'], font=(self.font_ui, 8))
+            self.create_text(cx, cy + ch * 0.76, text=self.record['keti'],
+                             fill=COLORS['vermilion'], font=(self.font_ui, 10, 'bold'))
+            self.create_text(cx, cy + ch * 0.92, text=f"空：{' '.join(self.record['xunkong'])}",
+                             fill=COLORS['muted'], font=(self.font_ui, 8))
+        else:
+            self.create_text(cx, cy + ch * 0.45, text='天地盘', fill=COLORS['muted'], font=(self.font_ui, 10))
+            self.create_text(cx, cy + ch * 0.65, text='待起课', fill=COLORS['muted'], font=(self.font_ui, 9))
+
+        top_h = (height - gap) * 0.48
+        bot_y = top_h + gap
+        bot_h = height - bot_y
+
+        self.create_rectangle(right_x + 1, 1, right_x + right_w - 1, top_h - 1,
+                              fill=COLORS['panel'], outline=COLORS['border'], width=1)
+        self.create_text(right_x + 10, 8, text='四课（右起一至四）', fill=COLORS['muted'],
+                         font=(self.font_ui, 8), anchor='nw')
+        if self.record:
+            col_w = (right_w - 20) / 4
+            for i, lesson in enumerate(reversed(self.record['sike'])):
+                lx = right_x + 10 + i * col_w + col_w / 2
+                gen_fg = COLORS['vermilion'] if lesson['general'] == '贵' else COLORS['primary']
+                self.create_text(lx, top_h * 0.38, text=lesson['general'], fill=gen_fg, font=(self.font_ui, 9))
+                self.create_text(lx, top_h * 0.62, text=lesson['upper'], fill=COLORS['text'], font=(self.font_ui, 12))
+                self.create_text(lx, top_h * 0.85, text=lesson['lower'], fill=COLORS['secondary'], font=(self.font_ui, 10))
+        else:
+            self.create_text(right_x + right_w / 2, top_h * 0.60, text='待排四课',
+                             fill=COLORS['muted'], font=(self.font_ui, 10))
+
+        self.create_rectangle(right_x + 1, bot_y + 1, right_x + right_w - 1, height - 1,
+                              fill=COLORS['panel'], outline=COLORS['border'], width=1)
+        self.create_text(right_x + 10, bot_y + 8, text='三传', fill=COLORS['muted'],
+                         font=(self.font_ui, 8), anchor='nw')
+        if self.record:
+            row_h = (bot_h - 24) / 3
+            for idx, s in enumerate(self.record['sanchuan']):
+                ry = bot_y + 24 + idx * row_h + row_h / 2
+                fg = COLORS['vermilion'] if idx == 0 else COLORS['text']
+                kong = ' · 空' if s['kong'] else ''
+                self.create_text(right_x + 12, ry,
+                                 text=f"{s['stage']}　{s['liuqin']} {s['branch']}　{s['general']}{kong}",
+                                 fill=fg, font=(self.font_ui, 10, 'bold' if idx == 0 else 'normal'), anchor='w')
+        else:
+            self.create_text(right_x + right_w / 2, bot_y + bot_h * 0.60, text='待取三传',
+                             fill=COLORS['muted'], font=(self.font_ui, 10))
+
+
 class LiuyaoApp:
     def __init__(self, root, store):
         self.root = root
@@ -310,6 +421,7 @@ class LiuyaoApp:
         self.xlr_method = 'time'
         self.cg_calendar = 'solar'
         self.cg_gender = '通用'
+        self.dlr_mode = 'now'
         self.font_ui = ui_font()
         self.font_mono = mono_font()
 
@@ -334,9 +446,9 @@ class LiuyaoApp:
                              highlightthickness=1, padx=3, pady=3)
         tab_track.pack(side='right')
         self.tab_buttons = {}
-        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('chenggu', '称骨')):
+        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('chenggu', '称骨'), ('daliuren', '大六壬')):
             btn = tk.Button(tab_track, text=text, command=lambda k=key: self.switch_tab(k),
-                            relief='flat', bd=0, padx=14, pady=4, cursor='hand2',
+                            relief='flat', bd=0, padx=12, pady=4, cursor='hand2',
                             font=(self.font_ui, 10))
             btn.pack(side='left', padx=1)
             self.tab_buttons[key] = btn
@@ -406,6 +518,7 @@ class LiuyaoApp:
         self._build_liuyao_page()
         self._build_xlr_page()
         self._build_cg_page()
+        self._build_dlr_page()
 
         self.status = tk.Label(outer, text='每次起卦自动保存，关闭后可继续',
                                bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w')
@@ -743,6 +856,90 @@ class LiuyaoApp:
             self.reload_history()
         self.render()
 
+    def _build_dlr_page(self):
+        self.dlr_page = tk.Frame(self.panel, bg=COLORS['panel'])
+        q_head = tk.Frame(self.dlr_page, bg=COLORS['panel'])
+        q_head.pack(fill='x', pady=(0, 8))
+        tk.Label(q_head, text='所问事项', bg=COLORS['panel'], fg=COLORS['text'],
+                 font=(self.font_ui, 11, 'bold')).pack(side='left')
+        self.dlr_timestamp = tk.Label(q_head, text='起课时记录本地时间与时区',
+                                      bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_mono, 9))
+        self.dlr_timestamp.pack(side='right')
+
+        self.dlr_question_var = tk.StringVar()
+        self.dlr_question = tk.Entry(
+            self.dlr_page, textvariable=self.dlr_question_var,
+            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
+            readonlybackground=COLORS['tray'], relief='solid', bd=1,
+            highlightthickness=1, highlightbackground=COLORS['border_strong'],
+            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
+        )
+        self.dlr_question.pack(fill='x', ipady=6, pady=(0, 12))
+
+        ctrl_row = tk.Frame(self.dlr_page, bg=COLORS['panel'])
+        ctrl_row.pack(fill='x', pady=(0, 12))
+        mode_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=3, pady=3)
+        mode_track.pack(side='left')
+        self.dlr_mode_buttons = {}
+        for k, text in (('now', '实时起课'), ('custom', '指定时间')):
+            btn = tk.Button(mode_track, text=text, command=lambda v=k: self.set_dlr_mode(v),
+                            relief='flat', bd=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 9))
+            btn.pack(side='left', padx=1)
+            self.dlr_mode_buttons[k] = btn
+
+        self.dlr_now_hint = tk.Label(ctrl_row, text='', bg=COLORS['panel'],
+                                     fg=COLORS['secondary'], font=(self.font_ui, 9), anchor='e')
+        self.dlr_custom_frame = tk.Frame(ctrl_row, bg=COLORS['panel'])
+        self.dlr_year_var = tk.StringVar()
+        self.dlr_month_var = tk.StringVar()
+        self.dlr_day_var = tk.StringVar()
+        self.dlr_hour_var = tk.StringVar()
+        for var, w, suffix in ((self.dlr_year_var, 5, '年'), (self.dlr_month_var, 3, '月'),
+                               (self.dlr_day_var, 3, '日'), (self.dlr_hour_var, 3, '时')):
+            tk.Entry(self.dlr_custom_frame, textvariable=var, width=w,
+                     bg=COLORS['panel'], fg=COLORS['text'], relief='solid', bd=1,
+                     font=(self.font_mono, 9)).pack(side='left', ipady=2)
+            tk.Label(self.dlr_custom_frame, text=suffix, bg=COLORS['panel'],
+                     fg=COLORS['muted'], font=(self.font_ui, 9)).pack(side='left', padx=(2, 6))
+
+        board_wrap = tk.Frame(self.dlr_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
+                              highlightthickness=1, padx=12, pady=12)
+        board_wrap.pack(fill='both', expand=True, pady=(0, 12))
+        self.liuren_board = LiurenBoard(board_wrap)
+        self.liuren_board.pack(fill='both', expand=True)
+
+        tk.Frame(self.dlr_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(0, 16))
+
+        actions = tk.Frame(self.dlr_page, bg=COLORS['panel'])
+        actions.pack(fill='x', pady=(0, 8))
+        self.dlr_cast_button = tk.Button(
+            actions, text='起大六壬课', command=self.cast_dlr,
+            bg=COLORS['primary'], fg=COLORS['panel'],
+            activebackground=COLORS['primary_hover'], activeforeground=COLORS['panel'],
+            disabledforeground=COLORS['panel'], relief='flat', bd=0,
+            cursor='hand2', pady=10, font=(self.font_ui, 11, 'bold'),
+        )
+        self.dlr_copy_button = tk.Button(
+            actions, text='复制给 AI', command=self.copy,
+            bg=COLORS['panel'], fg=COLORS['text'],
+            activebackground=COLORS['hover'], activeforeground=COLORS['text'],
+            disabledforeground=COLORS['disabled_fg'], relief='solid', bd=1,
+            cursor='hand2', padx=16, pady=10, font=(self.font_ui, 10),
+        )
+        self.dlr_cast_button.pack(side='left', fill='x', expand=True, padx=(0, 12))
+        self.dlr_copy_button.pack(side='right')
+
+        tk.Label(self.dlr_page, text='中气换月将 · 九宗门取三传（《大六壬指南》）· 朱砂标初传与贵人',
+                 bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w').pack(fill='x')
+
+    def set_dlr_mode(self, mode):
+        self.dlr_mode = mode
+        if self.current and self.current.get('kind') == 'daliuren':
+            self.current = None
+            self.reload_history()
+        self.render()
+
     def switch_tab(self, tab):
         if self.active_tab == tab:
             return
@@ -804,6 +1001,8 @@ class LiuyaoApp:
                 state_text = f"{mode_tag}·{record['steps'][2]}"
             elif record.get('kind') == 'chenggu':
                 state_text = f"称骨·{record['total_text']}"
+            elif record.get('kind') == 'daliuren':
+                state_text = f"六壬·{record['keti']}"
             else:
                 state_text = f"六爻·{len(record['casts'])}/6"
             state_lbl = tk.Label(meta, text=state_text, bg=bg, fg=COLORS['muted'],
@@ -829,6 +1028,8 @@ class LiuyaoApp:
             self.status.configure(text='已载入小六壬记录 · 可复制给 AI')
         elif kind == 'chenggu':
             self.status.configure(text='已载入称骨记录 · 可复制给 AI')
+        elif kind == 'daliuren':
+            self.status.configure(text='已载入大六壬记录 · 可复制给 AI')
         else:
             self.status.configure(text='已载入记录 · ' + ('可复制给 AI' if len(record['casts']) == 6 else '可继续抛币'))
 
@@ -853,6 +1054,12 @@ class LiuyaoApp:
             self.render()
             self.cg_year.focus_set()
             self.status.configure(text='新的称骨测算 · 之前的记录已保留在左侧')
+        elif self.active_tab == 'daliuren':
+            self.dlr_question.configure(state='normal')
+            self.dlr_question_var.set('')
+            self.render()
+            self.dlr_question.focus_set()
+            self.status.configure(text='新起大六壬课 · 之前的记录已保留在左侧')
         else:
             self.question.configure(state='normal')
             self.question_var.set('')
@@ -865,6 +1072,7 @@ class LiuyaoApp:
         self.liuyao_page.pack_forget()
         self.xlr_page.pack_forget()
         self.cg_page.pack_forget()
+        self.dlr_page.pack_forget()
         if self.active_tab == 'xiaoliuren':
             self.xlr_page.pack(fill='both', expand=True)
             self.subtitle.configure(text='三步顺推落宫，保留原始记录')
@@ -875,6 +1083,11 @@ class LiuyaoApp:
             self.subtitle.configure(text='四柱称骨计重，保留原始明细')
             self.new_button.configure(text='＋ 新的测算')
             self._render_chenggu()
+        elif self.active_tab == 'daliuren':
+            self.dlr_page.pack(fill='both', expand=True)
+            self.subtitle.configure(text='中气换将，九宗门取三传')
+            self.new_button.configure(text='＋ 新起一课')
+            self._render_daliuren()
         else:
             self.liuyao_page.pack(fill='both', expand=True)
             self.subtitle.configure(text='三枚硬币，六次成卦，保留原始记录')
@@ -1042,6 +1255,40 @@ class LiuyaoApp:
             self.cg_cast_button.configure(state='normal', bg=COLORS['primary'], text='称骨测算')
             self.cg_copy_button.configure(state='disabled', bg=COLORS['disabled_bg'])
 
+    def _render_daliuren(self):
+        rec = self.current if (self.current and self.current.get('kind') == 'daliuren') else None
+        self._style_seg(self.dlr_mode_buttons, 'now' if rec else self.dlr_mode)
+        self.dlr_now_hint.pack_forget()
+        self.dlr_custom_frame.pack_forget()
+        if rec or self.dlr_mode == 'now':
+            self.dlr_now_hint.pack(side='right', fill='x', expand=True)
+        else:
+            self.dlr_custom_frame.pack(side='right')
+
+        if rec:
+            self.dlr_question.configure(state='normal')
+            self.dlr_question_var.set(rec['question'])
+            self.dlr_question.configure(state='readonly')
+            self.dlr_timestamp.configure(text=rec['started'].replace('T', ' '))
+            self.dlr_now_hint.configure(
+                text=f"{rec['yue_jiang']}将（{rec['yue_jiang_name']}）加{rec['zhan_shi']}时 · {rec['keti']}"
+            )
+            self.liuren_board.set_record(rec)
+            self.dlr_cast_button.configure(state='disabled', bg=COLORS['primary_disabled'], text='本课已完成')
+            self.dlr_copy_button.configure(state='normal', bg=COLORS['panel'])
+        else:
+            self.dlr_question.configure(state='normal')
+            self.dlr_timestamp.configure(text='起课时记录本地时间与时区')
+            if self.dlr_mode == 'now':
+                info = four_pillars_and_general(datetime.now().astimezone())
+                yj = DLR_BRANCHES[info['yue_jiang']]
+                zs = DLR_BRANCHES[info['hour'][1]]
+                ds = DLR_STEMS[info['day'][0]] + DLR_BRANCHES[info['day'][1]]
+                self.dlr_now_hint.configure(text=f"当前：{ds}日 · {yj}将（{YUEJIANG_NAMES[info['yue_jiang']]}）加{zs}时")
+            self.liuren_board.set_record(None)
+            self.dlr_cast_button.configure(state='normal', bg=COLORS['primary'], text='起大六壬课')
+            self.dlr_copy_button.configure(state='disabled', bg=COLORS['disabled_bg'])
+
     def confirm(self, title, detail):
         return messagebox.askokcancel(title, detail, icon='warning',
                                       default=messagebox.CANCEL, parent=self.root)
@@ -1133,6 +1380,23 @@ class LiuyaoApp:
         except (OSError, ValueError, sqlite3.Error) as exc:
             self.status.configure(text=f'测算失败：{exc}')
 
+    def cast_dlr(self):
+        try:
+            target = None
+            if self.dlr_mode == 'custom':
+                raw = [v.get().strip() for v in (self.dlr_year_var, self.dlr_month_var, self.dlr_day_var, self.dlr_hour_var)]
+                if any(not s or not s.isdigit() for s in raw):
+                    raise ValueError('请完整输入年、月、日、时（0–23）')
+                y, m, d, h = (int(s) for s in raw)
+                tz = datetime.now().astimezone().tzinfo
+                target = datetime(y, m, d, h, 0, tzinfo=tz)
+            self.current = self.store.add_daliuren(self.dlr_question_var.get()[:500], dt=target)
+            self.reload_history()
+            self.render()
+            self.status.configure(text=f"大六壬已起课（{self.current['keti']}）· 可复制给 AI")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.status.configure(text=f'起课失败：{exc}')
+
     def copy(self):
         if not self.current:
             return
@@ -1146,6 +1410,11 @@ class LiuyaoApp:
             self.root.clipboard_append(export_text(self.current))
             self.root.update()
             self.status.configure(text='已复制称骨四项骨重明细与总骨重')
+        elif self.current.get('kind') == 'daliuren':
+            self.root.clipboard_clear()
+            self.root.clipboard_append(export_text(self.current))
+            self.root.update()
+            self.status.configure(text='已复制大六壬四柱、天地盘、四课与三传')
         elif len(self.current['casts']) == 6:
             self.root.clipboard_clear()
             self.root.clipboard_append(export_text(self.current))
