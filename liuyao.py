@@ -937,9 +937,12 @@ class Window(Gtk.ApplicationWindow):
         self._build_cg_page()
         self._build_dlr_page()
 
+        bottom_bar = Gtk.Box(spacing=12)
         self.status = label('每次起卦自动保存，关闭后可继续', 'muted')
         self.status.set_line_wrap(True)
-        outer.pack_start(self.status, False, False, 0)
+        bottom_bar.pack_start(self.status, True, True, 0)
+        bottom_bar.pack_end(label('传统文化学习与娱乐参考，不作为决策依据', 'muted', xalign=1), False, False, 0)
+        outer.pack_start(bottom_bar, False, False, 0)
 
         self.reload_history()
         records = self.store.records()

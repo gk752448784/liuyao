@@ -77,7 +77,8 @@ def _export_liuyao(record):
         for v in reversed(values):
             changed = {6: 7, 9: 8}.get(v, v)
             lines.append(f'{line(v)}　 {line(changed)}' + ('　动' if v in (6, 9) else ''))
-        lines.extend(['', '请依据以上原始记录排盘并解释，说明采用的历法和换日规则；不确定处请明确指出。'])
+        lines.extend(['', '请依据以上原始记录排盘并解释，说明采用的历法和换日规则；不确定处请明确指出。',
+                      '注：传统术数推演仅供文化研究与娱乐参考，请理性看待，不作为现实决策依据。'])
     return '\n'.join(lines)
 
 
@@ -107,6 +108,7 @@ def _export_xiaoliuren(record):
         f"结果：{' → '.join(steps)}（终宫：{steps[2]}）",
         '',
         '请依据以上小六壬原始记录进行解读，结合三传宫位与生克关系说明思路；不确定处请明确指出。',
+        '注：传统术数推演仅供文化研究与娱乐参考，请理性看待，不作为现实决策依据。',
     ])
     return '\n'.join(lines)
 
@@ -130,6 +132,7 @@ def _export_chenggu(record):
         f"传统称骨歌：{verse}",
         '',
         '请依据以上称骨原始明细与称骨歌，给出白话解读；若男命/女命版本存在差异请一并说明。',
+        '注：传统术数推演仅供文化研究与娱乐参考，请理性看待，不作为现实决策依据。',
     ])
     return '\n'.join(lines)
 
@@ -162,6 +165,7 @@ def _export_daliuren(record):
         f'天地盘（地盘上临天盘与天将）：{sky_pairs}',
         '',
         '请依据以上大六壬排盘进行断课解读，结合课体、四课、三传、天将与神煞说明思路；不确定处请明确指出。',
+        '注：传统术数推演仅供文化研究与娱乐参考，请理性看待，不作为现实决策依据。',
     ])
     return '\n'.join(lines)
 

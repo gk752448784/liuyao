@@ -520,9 +520,13 @@ class LiuyaoApp:
         self._build_cg_page()
         self._build_dlr_page()
 
-        self.status = tk.Label(outer, text='每次起卦自动保存，关闭后可继续',
+        bottom_bar = tk.Frame(outer, bg=COLORS['bg'])
+        bottom_bar.pack(fill='x', pady=(12, 0))
+        self.status = tk.Label(bottom_bar, text='每次起卦自动保存，关闭后可继续',
                                bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='w')
-        self.status.pack(fill='x', pady=(12, 0))
+        self.status.pack(side='left', fill='x', expand=True)
+        tk.Label(bottom_bar, text='传统文化学习与娱乐参考，不作为决策依据',
+                 bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 9), anchor='e').pack(side='right')
 
         self.reload_history()
         if self.records_cache:
