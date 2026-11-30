@@ -842,8 +842,8 @@ class Window(Gtk.ApplicationWindow):
         self.tab_dlr.connect('toggled', lambda b: self._on_tab_toggled('daliuren', b))
         tab_track.pack_start(self.tab_liuyao, False, False, 0)
         tab_track.pack_start(self.tab_xlr, False, False, 0)
-        tab_track.pack_start(self.tab_cg, False, False, 0)
         tab_track.pack_start(self.tab_dlr, False, False, 0)
+        tab_track.pack_start(self.tab_cg, False, False, 0)
         header.pack_end(tab_track, False, False, 0)
         outer.pack_start(header, False, False, 0)
 

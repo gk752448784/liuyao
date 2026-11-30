@@ -446,7 +446,7 @@ class LiuyaoApp:
                              highlightthickness=1, padx=3, pady=3)
         tab_track.pack(side='right')
         self.tab_buttons = {}
-        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('chenggu', '称骨'), ('daliuren', '大六壬')):
+        for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('daliuren', '大六壬'), ('chenggu', '称骨')):
             btn = tk.Button(tab_track, text=text, command=lambda k=key: self.switch_tab(k),
                             relief='flat', bd=0, padx=12, pady=4, cursor='hand2',
                             font=(self.font_ui, 10))
