@@ -455,13 +455,19 @@ class LiuyaoApp:
         tab_track = tk.Frame(header, bg=COLORS['bg'])
         tab_track.pack(side='right')
         self.tab_buttons = {}
+        self.tab_underlines = {}
         for key, text in (('liuyao', '六爻'), ('xiaoliuren', '小六壬'), ('daliuren', '大六壬'), ('chenggu', '称骨')):
-            btn = tk.Button(tab_track, text=text, command=lambda k=key: self.switch_tab(k),
-                            relief='flat', bd=0, padx=10, pady=4, cursor='hand2',
+            wrap = tk.Frame(tab_track, bg=COLORS['bg'])
+            wrap.pack(side='left', padx=6)
+            btn = tk.Button(wrap, text=text, command=lambda k=key: self.switch_tab(k),
+                            relief='flat', bd=0, highlightthickness=0, padx=8, pady=4, cursor='hand2',
                             bg=COLORS['bg'], activebackground=COLORS['bg'],
                             font=(self.font_ui, 11))
-            btn.pack(side='left', padx=4)
+            btn.pack(fill='x')
+            bar = tk.Frame(wrap, bg=COLORS['bg'], height=2)
+            bar.pack(fill='x')
             self.tab_buttons[key] = btn
+            self.tab_underlines[key] = bar
 
         tk.Frame(outer, bg=COLORS['border_strong'], height=1).pack(fill='x', pady=(0, 14))
 
@@ -486,8 +492,9 @@ class LiuyaoApp:
         self.new_button = tk.Button(
             sidebar, text='＋ 新起一卦', command=self.new,
             bg=COLORS['bg'], fg=COLORS['text'], activebackground=COLORS['hover'],
-            activeforeground=COLORS['text'], relief='solid', bd=1,
-            highlightthickness=0, cursor='hand2', pady=6, font=(self.font_ui, 10),
+            activeforeground=COLORS['text'], relief='flat', bd=0,
+            highlightthickness=1, highlightbackground=COLORS['border_strong'],
+            cursor='hand2', pady=6, font=(self.font_ui, 10),
         )
         self.new_button.pack(fill='x', pady=(0, 12))
 
@@ -512,13 +519,15 @@ class LiuyaoApp:
             side_actions, text='删除当前', command=self.delete_current,
             bg=COLORS['bg'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
             activeforeground=COLORS['danger'], disabledforeground=COLORS['disabled_fg'],
-            relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5, font=(self.font_ui, 9),
+            relief='flat', bd=0, highlightthickness=1, highlightbackground=COLORS['danger'],
+            cursor='hand2', pady=5, font=(self.font_ui, 9),
         )
         self.clear_button = tk.Button(
             side_actions, text='清空全部', command=self.clear_all,
             bg=COLORS['bg'], fg=COLORS['danger'], activebackground=COLORS['danger_bg'],
             activeforeground=COLORS['danger'], disabledforeground=COLORS['disabled_fg'],
-            relief='solid', bd=1, highlightthickness=0, cursor='hand2', pady=5, font=(self.font_ui, 9),
+            relief='flat', bd=0, highlightthickness=1, highlightbackground=COLORS['danger'],
+            cursor='hand2', pady=5, font=(self.font_ui, 9),
         )
         self.delete_button.pack(side='left', fill='x', expand=True, padx=(0, 4))
         self.clear_button.pack(side='left', fill='x', expand=True, padx=(4, 0))
@@ -554,49 +563,55 @@ class LiuyaoApp:
             self.reload_history()
         self.render()
 
+    def _make_underline_entry(self, parent, textvariable, pady_bottom=10):
+        wrap = tk.Frame(parent, bg=COLORS['panel'])
+        wrap.pack(fill='x', pady=(0, pady_bottom))
+        entry = tk.Entry(
+            wrap, textvariable=textvariable,
+            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
+            readonlybackground=COLORS['panel'], relief='flat', bd=0,
+            highlightthickness=0, font=(self.font_kai, 11),
+        )
+        entry.pack(fill='x', ipady=4)
+        tk.Frame(wrap, bg=COLORS['border_strong'], height=1).pack(fill='x')
+        return entry
+
     def _build_liuyao_page(self):
         self.liuyao_page = tk.Frame(self.panel, bg=COLORS['panel'])
         q_head = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
-        q_head.pack(fill='x', pady=(0, 8))
+        q_head.pack(fill='x', pady=(0, 4))
         tk.Label(q_head, text='所问事项', bg=COLORS['panel'], fg=COLORS['text'],
-                 font=(self.font_ui, 11, 'bold')).pack(side='left')
+                 font=(self.font_ui, 11)).pack(side='left')
         self.timestamp = tk.Label(q_head, text='首次抛币时记录本地时间与时区',
                                   bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_mono, 9))
         self.timestamp.pack(side='right')
 
         self.question_var = tk.StringVar()
-        self.question = tk.Entry(
-            self.liuyao_page, textvariable=self.question_var,
-            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
-            readonlybackground=COLORS['tray'], relief='solid', bd=1,
-            highlightthickness=1, highlightbackground=COLORS['border_strong'],
-            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
-        )
-        self.question.pack(fill='x', ipady=6, pady=(0, 16))
+        self.question = self._make_underline_entry(self.liuyao_page, self.question_var, pady_bottom=8)
 
-        tray = tk.Frame(self.liuyao_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
-                        highlightthickness=1, padx=16, pady=10)
-        tray.pack(fill='x', pady=(0, 16))
+        tray = tk.Frame(self.liuyao_page, bg=COLORS['panel'], pady=4)
+        tray.pack(fill='x')
         self.coin_tray = CoinTray(tray)
         self.coin_tray.pack(side='left')
-        self.coins_summary = tk.Label(tray, text='准备抛币', bg=COLORS['tray'],
+        self.coins_summary = tk.Label(tray, text='准备抛币', bg=COLORS['panel'],
                                       fg=COLORS['secondary'], justify='right', font=(self.font_ui, 10))
         self.coins_summary.pack(side='right', padx=(12, 4))
+        tk.Frame(self.liuyao_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(4, 10))
 
         ledger_head = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
-        ledger_head.pack(fill='x', pady=(0, 8))
+        ledger_head.pack(fill='x', pady=(0, 6))
         self.progress = tk.Label(ledger_head, text='由下往上逐爻记录', bg=COLORS['panel'],
-                                 fg=COLORS['text'], font=(self.font_ui, 11, 'bold'))
+                                 fg=COLORS['text'], font=(self.font_ui, 11))
         self.progress.pack(side='left')
         self.progress_count = tk.Label(ledger_head, text='0 / 6', bg=COLORS['panel'],
                                        fg=COLORS['muted'], font=(self.font_mono, 9))
         self.progress_count.pack(side='right')
 
         grid = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
-        grid.pack(fill='both', expand=True, pady=(0, 12))
+        grid.pack(fill='both', expand=True, pady=(0, 6))
         for text, col in (('爻位', 0), ('本卦', 1), ('变卦', 2), ('结果', 3)):
             tk.Label(grid, text=text, bg=COLORS['panel'], fg=COLORS['muted'],
-                     font=(self.font_ui, 9), anchor='w').grid(row=0, column=col, sticky='w', padx=(0, 20), pady=(0, 6))
+                     font=(self.font_ui, 9), anchor='w').grid(row=0, column=col, sticky='w', padx=(0, 20), pady=(0, 4))
 
         self.rows = {}
         for row_idx, i in enumerate(reversed(range(6)), 1):
@@ -606,29 +621,30 @@ class LiuyaoApp:
             changed_bar = YaoBar(grid, is_changed=True)
             result = tk.Label(grid, text='等待', bg=COLORS['panel'], fg=COLORS['muted'],
                               font=(self.font_ui, 10), anchor='w')
-            pos.grid(row=row_idx, column=0, sticky='w', padx=(0, 20), pady=4)
-            base_bar.grid(row=row_idx, column=1, sticky='w', padx=(0, 20), pady=4)
-            changed_bar.grid(row=row_idx, column=2, sticky='w', padx=(0, 20), pady=4)
-            result.grid(row=row_idx, column=3, sticky='w', pady=4)
+            pos.grid(row=row_idx, column=0, sticky='w', padx=(0, 20), pady=2)
+            base_bar.grid(row=row_idx, column=1, sticky='w', padx=(0, 20), pady=2)
+            changed_bar.grid(row=row_idx, column=2, sticky='w', padx=(0, 20), pady=2)
+            result.grid(row=row_idx, column=3, sticky='w', pady=2)
             self.rows[i] = (pos, base_bar, changed_bar, result)
 
-        tk.Frame(self.liuyao_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(4, 16))
+        tk.Frame(self.liuyao_page, bg=COLORS['border'], height=1).pack(fill='x', pady=(4, 10))
 
         actions = tk.Frame(self.liuyao_page, bg=COLORS['panel'])
-        actions.pack(fill='x', pady=(0, 8))
+        actions.pack(fill='x', pady=(0, 6))
         self.cast_button = tk.Button(
             actions, text='抛三枚硬币 · 第 1 次', command=self.cast,
             bg=COLORS['primary'], fg=COLORS['panel'],
             activebackground=COLORS['primary_hover'], activeforeground=COLORS['panel'],
-            disabledforeground=COLORS['panel'], relief='flat', bd=0,
-            cursor='hand2', pady=10, font=(self.font_ui, 11, 'bold'),
+            disabledforeground=COLORS['panel'], relief='flat', bd=0, highlightthickness=0,
+            cursor='hand2', pady=9, font=(self.font_ui, 11),
         )
         self.copy_button = tk.Button(
             actions, text='复制给 AI', command=self.copy,
             bg=COLORS['panel'], fg=COLORS['text'],
             activebackground=COLORS['hover'], activeforeground=COLORS['text'],
-            disabledforeground=COLORS['disabled_fg'], relief='solid', bd=1,
-            cursor='hand2', padx=16, pady=10, font=(self.font_ui, 10),
+            disabledforeground=COLORS['disabled_fg'], relief='flat', bd=0,
+            highlightthickness=1, highlightbackground=COLORS['border_strong'],
+            cursor='hand2', padx=16, pady=9, font=(self.font_ui, 10),
         )
         self.cast_button.pack(side='left', fill='x', expand=True, padx=(0, 12))
         self.copy_button.pack(side='right')
@@ -647,37 +663,28 @@ class LiuyaoApp:
         self.xlr_timestamp.pack(side='right')
 
         self.xlr_question_var = tk.StringVar()
-        self.xlr_question = tk.Entry(
-            self.xlr_page, textvariable=self.xlr_question_var,
-            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
-            readonlybackground=COLORS['tray'], relief='solid', bd=1,
-            highlightthickness=1, highlightbackground=COLORS['border_strong'],
-            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
-        )
-        self.xlr_question.pack(fill='x', ipady=6, pady=(0, 12))
+        self.xlr_question = self._make_underline_entry(self.xlr_page, self.xlr_question_var, pady_bottom=10)
 
         # Controls row: palace mode + method
         ctrl_row = tk.Frame(self.xlr_page, bg=COLORS['panel'])
-        ctrl_row.pack(fill='x', pady=(0, 12))
+        ctrl_row.pack(fill='x', pady=(0, 10))
 
-        mode_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
-                              highlightthickness=1, padx=3, pady=3)
+        mode_track = tk.Frame(ctrl_row, bg=COLORS['panel'])
         mode_track.pack(side='left')
         self.xlr_mode_buttons = {}
         for m, text in ((9, '九宫'), (6, '六宫')):
             btn = tk.Button(mode_track, text=text, command=lambda v=m: self.set_xlr_mode(v),
-                            relief='flat', bd=0, padx=12, pady=3, cursor='hand2', font=(self.font_ui, 9))
-            btn.pack(side='left', padx=1)
+                            relief='flat', bd=0, highlightthickness=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 10))
+            btn.pack(side='left', padx=2)
             self.xlr_mode_buttons[m] = btn
 
-        method_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
-                                highlightthickness=1, padx=3, pady=3)
+        method_track = tk.Frame(ctrl_row, bg=COLORS['panel'])
         method_track.pack(side='right')
         self.xlr_method_buttons = {}
         for k, text in (('time', '时间起课'), ('numbers', '报数起课'), ('random', '随机起课')):
             btn = tk.Button(method_track, text=text, command=lambda v=k: self.set_xlr_method(v),
-                            relief='flat', bd=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 9))
-            btn.pack(side='left', padx=1)
+                            relief='flat', bd=0, highlightthickness=0, padx=8, pady=3, cursor='hand2', font=(self.font_ui, 10))
+            btn.pack(side='left', padx=2)
             self.xlr_method_buttons[k] = btn
 
         # Method-specific input bar
@@ -702,9 +709,8 @@ class LiuyaoApp:
             self.xlr_num_entries.append(e)
 
         # Moment: Palace Board
-        board_wrap = tk.Frame(self.xlr_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
-                              highlightthickness=1, padx=12, pady=12)
-        board_wrap.pack(fill='both', expand=True, pady=(0, 12))
+        board_wrap = tk.Frame(self.xlr_page, bg=COLORS['panel'], pady=4)
+        board_wrap.pack(fill='both', expand=True, pady=(0, 8))
         self.palace_board = PalaceBoard(board_wrap)
         self.palace_board.pack(fill='both', expand=True)
 
@@ -754,35 +760,26 @@ class LiuyaoApp:
         self.cg_timestamp.pack(side='right')
 
         self.cg_question_var = tk.StringVar()
-        self.cg_question = tk.Entry(
-            self.cg_page, textvariable=self.cg_question_var,
-            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
-            readonlybackground=COLORS['tray'], relief='solid', bd=1,
-            highlightthickness=1, highlightbackground=COLORS['border_strong'],
-            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
-        )
-        self.cg_question.pack(fill='x', ipady=6, pady=(0, 12))
+        self.cg_question = self._make_underline_entry(self.cg_page, self.cg_question_var, pady_bottom=10)
 
         ctrl_row = tk.Frame(self.cg_page, bg=COLORS['panel'])
-        ctrl_row.pack(fill='x', pady=(0, 12))
-        cal_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
-                             highlightthickness=1, padx=3, pady=3)
+        ctrl_row.pack(fill='x', pady=(0, 10))
+        cal_track = tk.Frame(ctrl_row, bg=COLORS['panel'])
         cal_track.pack(side='left')
         self.cg_cal_buttons = {}
         for k, text in (('solar', '公历'), ('lunar', '农历')):
             btn = tk.Button(cal_track, text=text, command=lambda v=k: self.set_cg_calendar(v),
-                            relief='flat', bd=0, padx=12, pady=3, cursor='hand2', font=(self.font_ui, 9))
-            btn.pack(side='left', padx=1)
+                            relief='flat', bd=0, highlightthickness=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 10))
+            btn.pack(side='left', padx=2)
             self.cg_cal_buttons[k] = btn
 
-        gen_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
-                             highlightthickness=1, padx=3, pady=3)
+        gen_track = tk.Frame(ctrl_row, bg=COLORS['panel'])
         gen_track.pack(side='right')
         self.cg_gen_buttons = {}
         for g in ('通用', '男命', '女命'):
             btn = tk.Button(gen_track, text=g, command=lambda v=g: self.set_cg_gender(v),
-                            relief='flat', bd=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 9))
-            btn.pack(side='left', padx=1)
+                            relief='flat', bd=0, highlightthickness=0, padx=8, pady=3, cursor='hand2', font=(self.font_ui, 10))
+            btn.pack(side='left', padx=2)
             self.cg_gen_buttons[g] = btn
 
         birth_row = tk.Frame(self.cg_page, bg=COLORS['panel'])
@@ -818,9 +815,8 @@ class LiuyaoApp:
                                        values=self.cg_shichen_options, state='readonly', width=13)
         self.cg_shichen.pack(side='left', padx=(4, 0))
 
-        board_wrap = tk.Frame(self.cg_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
-                              highlightthickness=1, padx=12, pady=12)
-        board_wrap.pack(fill='both', expand=True, pady=(0, 12))
+        board_wrap = tk.Frame(self.cg_page, bg=COLORS['panel'], pady=4)
+        board_wrap.pack(fill='both', expand=True, pady=(0, 8))
         self.bone_board = BoneScaleBoard(board_wrap)
         self.bone_board.pack(fill='both', expand=True)
 
@@ -887,25 +883,17 @@ class LiuyaoApp:
         self.dlr_timestamp.pack(side='right')
 
         self.dlr_question_var = tk.StringVar()
-        self.dlr_question = tk.Entry(
-            self.dlr_page, textvariable=self.dlr_question_var,
-            bg=COLORS['panel'], fg=COLORS['text'], insertbackground=COLORS['text'],
-            readonlybackground=COLORS['tray'], relief='solid', bd=1,
-            highlightthickness=1, highlightbackground=COLORS['border_strong'],
-            highlightcolor=COLORS['primary'], font=(self.font_ui, 10),
-        )
-        self.dlr_question.pack(fill='x', ipady=6, pady=(0, 12))
+        self.dlr_question = self._make_underline_entry(self.dlr_page, self.dlr_question_var, pady_bottom=10)
 
         ctrl_row = tk.Frame(self.dlr_page, bg=COLORS['panel'])
-        ctrl_row.pack(fill='x', pady=(0, 12))
-        mode_track = tk.Frame(ctrl_row, bg=COLORS['track'], highlightbackground=COLORS['border'],
-                              highlightthickness=1, padx=3, pady=3)
+        ctrl_row.pack(fill='x', pady=(0, 10))
+        mode_track = tk.Frame(ctrl_row, bg=COLORS['panel'])
         mode_track.pack(side='left')
         self.dlr_mode_buttons = {}
         for k, text in (('now', '实时起课'), ('custom', '指定时间')):
             btn = tk.Button(mode_track, text=text, command=lambda v=k: self.set_dlr_mode(v),
-                            relief='flat', bd=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 9))
-            btn.pack(side='left', padx=1)
+                            relief='flat', bd=0, highlightthickness=0, padx=10, pady=3, cursor='hand2', font=(self.font_ui, 10))
+            btn.pack(side='left', padx=2)
             self.dlr_mode_buttons[k] = btn
 
         self.dlr_now_hint = tk.Label(ctrl_row, text='', bg=COLORS['panel'],
@@ -923,9 +911,8 @@ class LiuyaoApp:
             tk.Label(self.dlr_custom_frame, text=suffix, bg=COLORS['panel'],
                      fg=COLORS['muted'], font=(self.font_ui, 9)).pack(side='left', padx=(2, 6))
 
-        board_wrap = tk.Frame(self.dlr_page, bg=COLORS['tray'], highlightbackground=COLORS['border'],
-                              highlightthickness=1, padx=12, pady=12)
-        board_wrap.pack(fill='both', expand=True, pady=(0, 12))
+        board_wrap = tk.Frame(self.dlr_page, bg=COLORS['panel'], pady=4)
+        board_wrap.pack(fill='both', expand=True, pady=(0, 8))
         self.liuren_board = LiurenBoard(board_wrap)
         self.liuren_board.pack(fill='both', expand=True)
 
@@ -988,7 +975,17 @@ class LiuyaoApp:
             if key == active_key:
                 btn.configure(bg=COLORS['panel'], fg=COLORS['vermilion'], font=(self.font_ui, 10, 'bold'))
             else:
-                btn.configure(bg=COLORS['bg'], fg=COLORS['muted'], font=(self.font_ui, 10, 'normal'))
+                btn.configure(bg=COLORS['panel'], fg=COLORS['muted'], font=(self.font_ui, 10, 'normal'))
+
+    def _style_main_tabs(self):
+        for key, btn in self.tab_buttons.items():
+            is_active = key == self.active_tab
+            btn.configure(
+                bg=COLORS['bg'],
+                fg=COLORS['text'] if is_active else COLORS['muted'],
+                font=(self.font_ui, 11, 'bold' if is_active else 'normal'),
+            )
+            self.tab_underlines[key].configure(bg=COLORS['vermilion'] if is_active else COLORS['bg'])
 
     def reload_history(self):
         for child in self.history_inner.winfo_children():
@@ -1091,7 +1088,7 @@ class LiuyaoApp:
             self.status.configure(text='新起一卦 · 之前的记录已保留在左侧')
 
     def render(self):
-        self._style_seg(self.tab_buttons, self.active_tab)
+        self._style_main_tabs()
         self.liuyao_page.pack_forget()
         self.xlr_page.pack_forget()
         self.cg_page.pack_forget()

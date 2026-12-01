@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>指间 · 推步记</title>
 <style>
 :root {
@@ -262,12 +262,24 @@ body::before {
   gap: 6px; font-size: 11px; color: var(--ink-3); font-family: var(--sans);
 }
 /* Dialogs (History Drawer & Confirm Modal) */
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 dialog {
   width: min(92vw, 440px); max-height: 82vh; padding: 0;
   border: 1.5px solid rgba(28, 31, 30, 0.80); background: var(--paper-inner);
   color: var(--ink); font-family: var(--serif);
 }
-dialog::backdrop { background: rgba(28, 31, 30, 0.42); }
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: rgba(28, 31, 30, 0.42);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.dlg-title { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: 1px; color: var(--ink); }
 .dlg-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 14px; border-bottom: 1px solid var(--hairline);
@@ -476,10 +488,12 @@ dialog::backdrop { background: rgba(28, 31, 30, 0.42); }
 </div>
 
 <!-- History Dialog -->
-<dialog id="historyDialog">
+<dialog id="historyDialog" closedby="any" aria-labelledby="historyDialogTitle">
   <div class="dlg-head">
-    <span class="section-title">记 录 簿</span>
-    <button class="btn" style="padding:4px 10px;min-height:32px" id="closeHistoryBtn" type="button">关闭</button>
+    <h1 class="dlg-title" id="historyDialogTitle">记 录 簿</h1>
+    <form method="dialog">
+      <button class="btn" style="padding:4px 10px;min-height:32px" value="close" type="submit">关闭</button>
+    </form>
   </div>
   <div class="dlg-body" id="historyList"></div>
   <div class="dlg-foot">
@@ -489,13 +503,13 @@ dialog::backdrop { background: rgba(28, 31, 30, 0.42); }
 </dialog>
 
 <!-- Confirm Dialog -->
-<dialog id="confirmDialog">
-  <div class="dlg-head"><span class="section-title" id="confirmTitle">确认操作</span></div>
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <div class="dlg-head"><h1 class="dlg-title" id="confirmTitle">确认操作</h1></div>
   <div class="dlg-body" id="confirmBody" style="font-family:var(--sans);font-size:13px;color:var(--ink-2)"></div>
-  <div class="dlg-foot">
-    <button class="btn" style="flex:1" id="confirmCancel" type="button">取消</button>
-    <button class="btn btn-danger" style="flex:1" id="confirmOk" type="button">确认</button>
-  </div>
+  <form method="dialog" class="dlg-foot">
+    <button class="btn" style="flex:1" id="confirmCancel" value="cancel" type="submit" autofocus>取消</button>
+    <button class="btn btn-danger" style="flex:1" id="confirmOk" value="ok" type="submit">确认</button>
+  </form>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -581,15 +595,27 @@ dialog::backdrop { background: rgba(28, 31, 30, 0.42); }
       $('confirmTitle').textContent = title;
       $('confirmBody').textContent = body;
       $('confirmOk').textContent = okLabel;
-      const done = (val) => {
-        dlg.close();
-        $('confirmCancel').onclick = null;
-        $('confirmOk').onclick = null;
-        resolve(val);
+      dlg.returnValue = '';
+      const onClose = () => {
+        const confirmed = dlg.returnValue === 'ok';
+        dlg.returnValue = '';
+        resolve(confirmed);
       };
-      $('confirmCancel').onclick = () => done(false);
-      $('confirmOk').onclick = () => done(true);
+      dlg.addEventListener('close', onClose, { once: true });
       dlg.showModal();
+    });
+  }
+
+  // Fallback light-dismiss for WebView engines without native <dialog closedby>
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    document.querySelectorAll('dialog[closedby="any"]').forEach((dialog) => {
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dialog); });
+      dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
     });
   }
 
@@ -932,7 +958,6 @@ dialog::backdrop { background: rgba(28, 31, 30, 0.42); }
 
   // History dialog & delete/clear
   $('openHistoryBtn').onclick = () => { renderHistoryDialog(); $('historyDialog').showModal(); };
-  $('closeHistoryBtn').onclick = () => $('historyDialog').close();
   $('deleteCurrentBtn').onclick = async () => {
     if (!current) return;
     const ok = await confirmAction('删除当前记录？', `将永久删除「${current.question || '未填写问题'}」，此操作不可撤销。`, '删除');
