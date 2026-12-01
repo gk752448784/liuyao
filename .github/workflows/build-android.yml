@@ -17,6 +17,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Verify offline JS engine parity
+        env:
+          TZ: Asia/Shanghai
         run: |
           node -e "
             require('./android/app/src/main/assets/engine.js');
