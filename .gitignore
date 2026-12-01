@@ -4,3 +4,8 @@ build/
 dist/
 *.spec
 *.sqlite3
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.apk

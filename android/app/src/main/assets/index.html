@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>指间 · 推步记</title>
+<style>
+:root {
+  --paper: #f2ece0;
+  --paper-inner: #f6f1e6;
+  --ink: #1c1f1e;
+  --ink-2: #4e5350;
+  --ink-3: #7e837e;
+  --vermilion: #a22c24;
+  --vermilion-soft: rgba(162, 44, 36, 0.06);
+  --hairline: rgba(28, 31, 30, 0.16);
+  --hairline-strong: rgba(28, 31, 30, 0.45);
+  --serif: "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --kai: "STKaiti", "Kaiti SC", "KaiTi", "Noto Serif CJK SC", serif;
+  --sans: system-ui, -apple-system, "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, "Noto Sans Mono CJK SC", monospace;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0;
+  min-height: 100%;
+  background: radial-gradient(circle at 48% 35%, #f5f0e5 0%, #ede6d8 100%);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.5;
+}
+body::before {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.28;
+  background-image:
+    radial-gradient(rgba(90, 76, 56, 0.10) 0.6px, transparent 0.6px),
+    radial-gradient(rgba(255, 252, 244, 0.35) 0.6px, transparent 0.6px);
+  background-size: 18px 18px, 27px 27px;
+  background-position: 0 0, 9px 11px;
+}
+.app {
+  position: relative; z-index: 1;
+  max-width: 540px; margin: 0 auto;
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+}
+/* Header */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding-bottom: 10px;
+}
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand h1 {
+  margin: 0; font-size: 22px; font-weight: 400; letter-spacing: 2px;
+  color: var(--ink); line-height: 1.1;
+}
+.seal {
+  width: 22px; height: 22px; background: var(--vermilion); color: var(--paper-inner);
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 9px; line-height: 1.05; flex-shrink: 0;
+}
+.history-btn {
+  background: transparent; border: 1px solid var(--hairline-strong);
+  color: var(--ink); font-family: var(--serif); font-size: 13px;
+  padding: 6px 10px; min-height: 36px; cursor: pointer;
+}
+.history-btn:active { background: rgba(28, 31, 30, 0.06); }
+/* Main Mode Tabs */
+.tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 14px;
+}
+.tab {
+  background: transparent; border: none; border-bottom: 2px solid transparent;
+  color: var(--ink-3); font-family: var(--serif); font-size: 15px;
+  padding: 10px 4px; cursor: pointer; transition: color 140ms, border-color 140ms;
+}
+.tab.active { color: var(--ink); border-bottom-color: var(--vermilion); font-weight: 500; }
+/* Traditional 乌丝栏 Woodblock Frame */
+.wusilan {
+  background: rgba(246, 241, 230, 0.80);
+  border: 1.5px solid rgba(28, 31, 30, 0.78);
+  padding: 4px;
+}
+.wusilan-inner {
+  border: 0.8px solid rgba(28, 31, 30, 0.30);
+  padding: 16px 14px;
+}
+.section-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 8px; margin-bottom: 6px;
+}
+.section-title { font-size: 14px; font-weight: 500; letter-spacing: 1px; color: var(--ink); }
+.meta-mono { font-family: var(--mono); font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.q-input {
+  width: 100%; background: transparent; border: none;
+  border-bottom: 1px solid rgba(28, 31, 30, 0.35);
+  padding: 7px 2px; font-family: var(--kai); font-size: 16px;
+  color: var(--ink); outline: none; border-radius: 0; margin-bottom: 14px;
+}
+.q-input:focus { border-bottom-color: var(--vermilion); }
+.q-input[readonly] { color: var(--ink-2); }
+/* Sub-controls */
+.ctrl-row {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+}
+.seg-group {
+  display: inline-flex; border-bottom: 1px solid var(--hairline); gap: 2px;
+}
+.seg {
+  background: transparent; border: none; border-bottom: 2px solid transparent;
+  color: var(--ink-3); font-family: var(--serif); font-size: 13px;
+  padding: 6px 10px; min-height: 36px; cursor: pointer;
+}
+.seg.active { color: var(--ink); border-bottom-color: var(--vermilion); font-weight: 500; }
+.hint { font-size: 12px; color: var(--ink-2); margin-bottom: 12px; font-family: var(--sans); }
+.num-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+  font-size: 13px; color: var(--ink-2);
+}
+.num-input, .select-input {
+  background: rgba(246, 241, 230, 0.85); border: 1px solid rgba(28, 31, 30, 0.28);
+  color: var(--ink); font-family: var(--mono); font-size: 14px;
+  padding: 6px 8px; min-height: 36px; border-radius: 0; outline: none;
+}
+.num-input:focus, .select-input:focus { border-color: var(--ink); }
+.num-input.w4 { width: 64px; }
+.num-input.w2 { width: 48px; }
+.select-input { font-family: var(--serif); font-size: 13px; }
+/* Liuyao Coins & Table */
+.coin-strip {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 8px 0 12px; border-bottom: 1px solid var(--hairline);
+  margin-bottom: 12px;
+}
+.coins-svg { display: flex; gap: 12px; align-items: center; }
+.coin-summary { text-align: right; font-size: 13px; color: var(--ink-2); line-height: 1.4; }
+.coin-summary strong { display: block; color: var(--ink); font-weight: 500; }
+.yao-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+.yao-table th {
+  text-align: left; font-weight: 400; font-size: 11px; color: var(--ink-3);
+  padding: 0 0 6px; font-family: var(--sans);
+}
+.yao-table td { padding: 5px 0; vertical-align: middle; font-size: 13px; color: var(--ink-2); }
+.yao-table td.moving { color: var(--vermilion); font-weight: 500; }
+/* Xiao Liuren Palace Grid */
+.palace-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  margin-bottom: 12px;
+}
+.palace-cell {
+  position: relative; background: rgba(246, 241, 230, 0.9);
+  border: 1px solid rgba(28, 31, 30, 0.20);
+  min-height: 68px; display: flex; align-items: center; justify-content: center;
+  font-size: 17px; color: var(--ink);
+}
+.palace-cell .p-idx {
+  position: absolute; top: 5px; left: 7px; font-family: var(--mono);
+  font-size: 10px; color: var(--ink-3);
+}
+.palace-cell .p-badge {
+  position: absolute; top: 5px; right: 5px; font-size: 10px;
+  padding: 1px 5px; color: var(--paper-inner); background: var(--ink);
+}
+.palace-cell.hit { border-color: var(--ink); background: rgba(28, 31, 30, 0.04); }
+.palace-cell.final {
+  border: 1.5px solid var(--vermilion); background: var(--vermilion-soft);
+  color: var(--vermilion);
+}
+.palace-cell.final .p-badge { background: var(--vermilion); }
+.xlr-steps {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  font-size: 12px; color: var(--ink-2); margin-bottom: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.xlr-steps .final-step { color: var(--vermilion); font-weight: 500; }
+/* Da Liuren 4x4 Plate + Sike/Sanchuan */
+.dlr-plate {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  margin-bottom: 10px;
+}
+.dlr-cell {
+  position: relative; background: rgba(246, 241, 230, 0.9);
+  border: 1px solid rgba(28, 31, 30, 0.20);
+  min-height: 54px; display: flex; align-items: center; justify-content: center;
+  font-size: 16px; color: var(--ink);
+}
+.dlr-cell .eb { position: absolute; top: 3px; left: 5px; font-size: 10px; color: var(--ink-3); }
+.dlr-cell .gen { position: absolute; top: 3px; right: 5px; font-size: 11px; color: var(--ink-2); }
+.dlr-cell .gen.guiren { color: var(--vermilion); font-weight: 500; }
+.dlr-center {
+  grid-column: 2 / 4; grid-row: 2 / 4;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 4px; font-size: 12px; line-height: 1.45;
+  color: var(--ink-2);
+}
+.dlr-center .keti { color: var(--vermilion); font-size: 14px; font-weight: 500; margin: 2px 0; }
+.dlr-lower {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
+}
+.dlr-box {
+  background: rgba(246, 241, 230, 0.9); border: 1px solid rgba(28, 31, 30, 0.20);
+  padding: 8px 10px;
+}
+.dlr-box-title { font-size: 11px; color: var(--ink-3); margin-bottom: 6px; font-family: var(--sans); }
+.sike-grid { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; gap: 2px; }
+.sike-col div:nth-child(1) { font-size: 11px; color: var(--ink-2); }
+.sike-col div:nth-child(1).guiren { color: var(--vermilion); }
+.sike-col div:nth-child(2) { font-size: 16px; color: var(--ink); margin: 2px 0; }
+.sike-col div:nth-child(3) { font-size: 13px; color: var(--ink-2); }
+.sc-row { font-size: 13px; padding: 3px 0; color: var(--ink); }
+.sc-row.first { color: var(--vermilion); font-weight: 500; }
+/* Chenggu */
+.cg-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;
+}
+.cg-card {
+  background: rgba(246, 241, 230, 0.9); border: 1px solid rgba(28, 31, 30, 0.20);
+  padding: 10px 4px; text-align: center;
+}
+.cg-card .c-name { font-size: 11px; color: var(--ink-3); }
+.cg-card .c-val { font-size: 15px; color: var(--ink); margin: 5px 0; }
+.cg-card .c-wt { font-size: 12px; color: var(--ink-2); }
+.cg-total {
+  border: 1.5px solid var(--vermilion); background: var(--vermilion-soft);
+  padding: 3px; margin-bottom: 10px;
+}
+.cg-total-inner {
+  border: 0.8px solid rgba(162, 44, 36, 0.40);
+  padding: 10px 12px; display: flex; align-items: baseline; justify-content: space-between;
+}
+.cg-total-label { font-size: 12px; color: var(--vermilion); }
+.cg-total-val { font-size: 22px; color: var(--vermilion); letter-spacing: 2px; }
+.cg-total-num { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.verse-box {
+  border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline);
+  padding: 10px 2px; margin-bottom: 14px;
+}
+.verse-box .v-title { font-size: 11px; color: var(--ink-3); margin-bottom: 4px; font-family: var(--sans); }
+.verse-box .v-text { font-family: var(--kai); font-size: 16px; color: var(--ink); line-height: 1.65; }
+/* Actions */
+.divider { height: 1px; background: var(--hairline); margin: 12px 0; }
+.actions { display: flex; gap: 8px; margin-bottom: 8px; }
+.btn {
+  font-family: var(--serif); font-size: 14px; letter-spacing: 1px;
+  padding: 11px 14px; min-height: 44px; border-radius: 0; cursor: pointer;
+  border: 1px solid var(--hairline-strong); background: transparent; color: var(--ink);
+}
+.btn-primary {
+  flex: 1; background: var(--ink); color: var(--paper-inner); border-color: var(--ink);
+  letter-spacing: 2px;
+}
+.btn-primary:disabled { background: #a8aba6; border-color: #a8aba6; color: var(--paper-inner); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn-danger { color: var(--vermilion); border-color: rgba(162, 44, 36, 0.45); }
+.rule-note { font-size: 11px; color: var(--ink-3); font-family: var(--sans); }
+.footer {
+  margin-top: 12px; display: flex; justify-content: space-between; flex-wrap: wrap;
+  gap: 6px; font-size: 11px; color: var(--ink-3); font-family: var(--sans);
+}
+/* Dialogs (History Drawer & Confirm Modal) */
+dialog {
+  width: min(92vw, 440px); max-height: 82vh; padding: 0;
+  border: 1.5px solid rgba(28, 31, 30, 0.80); background: var(--paper-inner);
+  color: var(--ink); font-family: var(--serif);
+}
+dialog::backdrop { background: rgba(28, 31, 30, 0.42); }
+.dlg-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-bottom: 1px solid var(--hairline);
+}
+.dlg-body { padding: 10px 14px; overflow-y: auto; max-height: 54vh; }
+.dlg-foot {
+  display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--hairline);
+}
+.rec-item {
+  padding: 10px 10px; border-bottom: 1px solid rgba(28, 31, 30, 0.10);
+  border-left: 2.5px solid transparent; cursor: pointer;
+}
+.rec-item.active { border-left-color: var(--vermilion); background: rgba(28, 31, 30, 0.03); }
+.rec-title { font-size: 14px; color: var(--ink); margin-bottom: 3px; }
+.rec-meta {
+  display: flex; justify-content: space-between; font-size: 11px;
+  color: var(--ink-3); font-family: var(--sans);
+}
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); background: var(--ink); color: var(--paper-inner);
+  padding: 8px 16px; font-size: 13px; font-family: var(--sans);
+  opacity: 0; pointer-events: none; transition: opacity 180ms; z-index: 99;
+}
+.toast.show { opacity: 1; }
+.hidden { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <h1>指间 · 推步记</h1>
+      <span class="seal" aria-hidden="true"><span>推</span><span>步</span></span>
+    </div>
+    <button class="history-btn" id="openHistoryBtn" type="button">记录簿 (0)</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="liuyao" type="button">六爻</button>
+    <button class="tab" data-tab="xiaoliuren" type="button">小六壬</button>
+    <button class="tab" data-tab="daliuren" type="button">大六壬</button>
+    <button class="tab" data-tab="chenggu" type="button">称骨</button>
+  </nav>
+
+  <main class="wusilan">
+    <div class="wusilan-inner">
+      <!-- 1. 六爻 -->
+      <section id="page-liuyao">
+        <div class="section-row">
+          <span class="section-title">所问事项</span>
+          <span class="meta-mono" id="ly-time">首次抛币时记录时间</span>
+        </div>
+        <input class="q-input" id="ly-question" maxlength="500" placeholder="选填，例如：未来三个月工作进展">
+        <div class="coin-strip">
+          <div class="coins-svg" id="ly-coins"></div>
+          <div class="coin-summary" id="ly-summary"><strong>准备抛币</strong>0 / 6</div>
+        </div>
+        <div class="section-row">
+          <span class="section-title" id="ly-progress">由下往上逐爻记录</span>
+          <span class="meta-mono" id="ly-count">0 / 6</span>
+        </div>
+        <table class="yao-table">
+          <thead><tr><th style="width:46px">爻位</th><th style="width:112px">本卦</th><th style="width:94px">变卦</th><th>结果</th></tr></thead>
+          <tbody id="ly-rows"></tbody>
+        </table>
+        <div class="divider"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="ly-cast" type="button">抛三枚硬币 · 第 1 次</button>
+          <button class="btn" id="ly-copy" type="button" disabled>复制给 AI</button>
+          <button class="btn" id="ly-new" type="button">新起</button>
+        </div>
+        <div class="rule-note">字面 = 2，背面 = 3 · 6 老阴、9 老阳为动爻 · 初爻在下，上爻在上</div>
+      </section>
+
+      <!-- 2. 小六壬 -->
+      <section id="page-xiaoliuren" class="hidden">
+        <div class="section-row">
+          <span class="section-title">所问事项</span>
+          <span class="meta-mono" id="xlr-time">起课时记录时间</span>
+        </div>
+        <input class="q-input" id="xlr-question" maxlength="500" placeholder="选填，例如：今天出行是否顺利">
+        <div class="ctrl-row">
+          <div class="seg-group" id="xlr-mode-group">
+            <button class="seg active" data-val="9" type="button">九宫</button>
+            <button class="seg" data-val="6" type="button">六宫</button>
+          </div>
+          <div class="seg-group" id="xlr-method-group">
+            <button class="seg active" data-val="time" type="button">时间</button>
+            <button class="seg" data-val="numbers" type="button">报数</button>
+            <button class="seg" data-val="random" type="button">随机</button>
+          </div>
+        </div>
+        <div class="hint" id="xlr-hint"></div>
+        <div class="num-row hidden" id="xlr-num-row">
+          <span>三数</span>
+          <input class="num-input w2" id="xlr-n1" inputmode="numeric" placeholder="数一">
+          <input class="num-input w2" id="xlr-n2" inputmode="numeric" placeholder="数二">
+          <input class="num-input w2" id="xlr-n3" inputmode="numeric" placeholder="数三">
+        </div>
+        <div class="palace-grid" id="xlr-grid"></div>
+        <div class="xlr-steps" id="xlr-steps"></div>
+        <div class="divider"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="xlr-cast" type="button">起一课</button>
+          <button class="btn" id="xlr-copy" type="button" disabled>复制给 AI</button>
+          <button class="btn" id="xlr-new" type="button">新起</button>
+        </div>
+        <div class="rule-note" id="xlr-rule"></div>
+      </section>
+
+      <!-- 3. 大六壬 -->
+      <section id="page-daliuren" class="hidden">
+        <div class="section-row">
+          <span class="section-title">所问事项</span>
+          <span class="meta-mono" id="dlr-time">起课时记录时间</span>
+        </div>
+        <input class="q-input" id="dlr-question" maxlength="500" placeholder="选填，例如：本月项目合作推进如何">
+        <div class="ctrl-row">
+          <div class="seg-group" id="dlr-mode-group">
+            <button class="seg active" data-val="now" type="button">实时起课</button>
+            <button class="seg" data-val="custom" type="button">指定时间</button>
+          </div>
+          <span class="meta-mono" id="dlr-hint"></span>
+        </div>
+        <div class="num-row hidden" id="dlr-custom-row">
+          <input class="num-input w4" id="dlr-y" inputmode="numeric" placeholder="2026">年
+          <input class="num-input w2" id="dlr-m" inputmode="numeric" placeholder="11">月
+          <input class="num-input w2" id="dlr-d" inputmode="numeric" placeholder="30">日
+          <input class="num-input w2" id="dlr-h" inputmode="numeric" placeholder="15">时
+        </div>
+        <div class="dlr-plate" id="dlr-plate"></div>
+        <div class="dlr-lower">
+          <div class="dlr-box">
+            <div class="dlr-box-title">四课（右起一至四）</div>
+            <div class="sike-grid" id="dlr-sike"></div>
+          </div>
+          <div class="dlr-box">
+            <div class="dlr-box-title">三传</div>
+            <div id="dlr-sanchuan"></div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="dlr-cast" type="button">起大六壬课</button>
+          <button class="btn" id="dlr-copy" type="button" disabled>复制给 AI</button>
+          <button class="btn" id="dlr-new" type="button">新起</button>
+        </div>
+        <div class="rule-note">中气换月将 · 九宗门取三传（《大六壬指南》）· 朱砂标初传与贵人</div>
+      </section>
+
+      <!-- 4. 称骨 -->
+      <section id="page-chenggu" class="hidden">
+        <div class="section-row">
+          <span class="section-title">备注 / 姓名</span>
+          <span class="meta-mono" id="cg-time">测算时记录时间</span>
+        </div>
+        <input class="q-input" id="cg-question" maxlength="500" placeholder="选填，例如：本人称骨">
+        <div class="ctrl-row">
+          <div class="seg-group" id="cg-cal-group">
+            <button class="seg active" data-val="solar" type="button">公历</button>
+            <button class="seg" data-val="lunar" type="button">农历</button>
+          </div>
+          <div class="seg-group" id="cg-gen-group">
+            <button class="seg active" data-val="通用" type="button">通用</button>
+            <button class="seg" data-val="男命" type="button">男命</button>
+            <button class="seg" data-val="女命" type="button">女命</button>
+          </div>
+        </div>
+        <div class="num-row">
+          <input class="num-input w4" id="cg-y" inputmode="numeric" placeholder="1996">年
+          <input class="num-input w2" id="cg-m" inputmode="numeric" placeholder="10">月
+          <input class="num-input w2" id="cg-d" inputmode="numeric" placeholder="15">日
+          <select class="select-input" id="cg-sc"></select>
+        </div>
+        <div class="cg-grid" id="cg-pillars"></div>
+        <div class="cg-total">
+          <div class="cg-total-inner">
+            <span class="cg-total-label">总骨重</span>
+            <span class="cg-total-val" id="cg-total-text">待测算</span>
+            <span class="cg-total-num" id="cg-total-num">—</span>
+          </div>
+        </div>
+        <div class="verse-box">
+          <div class="v-title">称骨评语</div>
+          <div class="v-text" id="cg-verse">测算后显示传统称骨歌评语</div>
+        </div>
+        <div class="divider"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="cg-cast" type="button">称骨测算</button>
+          <button class="btn" id="cg-copy" type="button" disabled>复制给 AI</button>
+          <button class="btn" id="cg-new" type="button">新测</button>
+        </div>
+        <div class="rule-note">依袁天罡称骨表，公历自动转离线农历 · 1 两 = 10 钱</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>本地离线保存</span>
+    <span>传统文化学习与娱乐参考，不作为决策依据</span>
+  </footer>
+</div>
+
+<!-- History Dialog -->
+<dialog id="historyDialog">
+  <div class="dlg-head">
+    <span class="section-title">记 录 簿</span>
+    <button class="btn" style="padding:4px 10px;min-height:32px" id="closeHistoryBtn" type="button">关闭</button>
+  </div>
+  <div class="dlg-body" id="historyList"></div>
+  <div class="dlg-foot">
+    <button class="btn btn-danger" style="flex:1" id="deleteCurrentBtn" type="button">删除当前</button>
+    <button class="btn btn-danger" style="flex:1" id="clearAllBtn" type="button">清空全部</button>
+  </div>
+</dialog>
+
+<!-- Confirm Dialog -->
+<dialog id="confirmDialog">
+  <div class="dlg-head"><span class="section-title" id="confirmTitle">确认操作</span></div>
+  <div class="dlg-body" id="confirmBody" style="font-family:var(--sans);font-size:13px;color:var(--ink-2)"></div>
+  <div class="dlg-foot">
+    <button class="btn" style="flex:1" id="confirmCancel" type="button">取消</button>
+    <button class="btn btn-danger" style="flex:1" id="confirmOk" type="button">确认</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  const C = window.TuibuCore;
+  const STORAGE_KEY = 'tuibuji_records_v1';
+  const SHICHEN_RANGES = ['23-01','01-03','03-05','05-07','07-09','09-11','11-13','13-15','15-17','17-19','19-21','21-23'];
+  const DLR_CELLS = [
+    [5,'巳'],[6,'午'],[7,'未'],[8,'申'],
+    [4,'辰'], null, null, [9,'酉'],
+    [3,'卯'], null, null, [10,'戌'],
+    [2,'寅'],[1,'丑'],[0,'子'],[11,'亥'],
+  ];
+
+  let records = loadRecords();
+  let current = records[0] || null;
+  let activeTab = current ? (current.kind || 'liuyao') : 'liuyao';
+  let xlrMode = (current && current.kind === 'xiaoliuren') ? Number(current.mode) : 9;
+  let xlrMethod = (current && current.kind === 'xiaoliuren') ? current.method : 'time';
+  let dlrMode = 'now';
+  let cgCal = (current && current.kind === 'chenggu') ? current.calendar : 'solar';
+  let cgGen = (current && current.kind === 'chenggu') ? (current.gender || '通用') : '通用';
+
+  const $ = (id) => document.getElementById(id);
+
+  // Populate shichen select
+  const scSelect = $('cg-sc');
+  C.SHICHEN_NAMES.forEach((sc, i) => {
+    const opt = document.createElement('option');
+    opt.value = String(i + 1);
+    opt.textContent = `${sc}时 (${SHICHEN_RANGES[i]})`;
+    scSelect.appendChild(opt);
+  });
+
+  function loadRecords() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (_) { return []; }
+  }
+  function saveRecords() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch (_) {}
+  }
+  function nextId() { return records.reduce((m, r) => Math.max(m, r.id || 0), 0) + 1; }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function copyToClipboard(text) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.copyText === 'function') {
+      window.AndroidBridge.copyText(text);
+      showToast('已复制，可粘贴给 AI');
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast('已复制，可粘贴给 AI')).catch(() => fallbackCopy(text));
+    } else {
+      fallbackCopy(text);
+    }
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); showToast('已复制，可粘贴给 AI'); }
+    catch (_) { showToast('复制失败，请手动长按复制'); }
+    document.body.removeChild(ta);
+  }
+
+  function confirmAction(title, body, okLabel) {
+    return new Promise((resolve) => {
+      const dlg = $('confirmDialog');
+      $('confirmTitle').textContent = title;
+      $('confirmBody').textContent = body;
+      $('confirmOk').textContent = okLabel;
+      const done = (val) => {
+        dlg.close();
+        $('confirmCancel').onclick = null;
+        $('confirmOk').onclick = null;
+        resolve(val);
+      };
+      $('confirmCancel').onclick = () => done(false);
+      $('confirmOk').onclick = () => done(true);
+      dlg.showModal();
+    });
+  }
+
+  function coinSvg(face) {
+    if (!face) {
+      return `<svg width="46" height="60" viewBox="0 0 46 60"><circle cx="23" cy="22" r="19" fill="none" stroke="rgba(28,31,30,0.22)" stroke-width="1.4" stroke-dasharray="4 3"/><rect x="17.5" y="16.5" width="11" height="11" fill="none" stroke="rgba(28,31,30,0.22)" stroke-width="1.2"/><text x="23" y="54" text-anchor="middle" font-size="11" fill="#7e837e">待抛</text></svg>`;
+    }
+    const isZi = face === 2;
+    const fill = isZi ? '#c49d5d' : '#9f8c71';
+    const rim = isZi ? '#6b4d22' : '#554736';
+    const cap = isZi ? '字 · 2' : '背 · 3';
+    const chars = isZi ? `<text x="23" y="13" text-anchor="middle" font-size="7.5" fill="#462f12">通</text><text x="23" y="36" text-anchor="middle" font-size="7.5" fill="#462f12">宝</text>` : '';
+    return `<svg width="46" height="60" viewBox="0 0 46 60"><circle cx="23" cy="24" r="19" fill="rgba(28,31,30,0.12)"/><circle cx="23" cy="22" r="19" fill="${fill}" stroke="${rim}" stroke-width="1.5"/>${chars}<rect x="17.5" y="16.5" width="11" height="11" fill="#f6f1e6" stroke="${rim}" stroke-width="1.3"/><text x="23" y="54" text-anchor="middle" font-size="11" fill="#4e5350">${cap}</text></svg>`;
+  }
+
+  function yaoSvg(v, isChanged, moving) {
+    const w = isChanged ? 84 : 102;
+    if (v == null) {
+      return `<svg width="${w}" height="18" viewBox="0 0 ${w} 18"><line x1="0" y1="9" x2="78" y2="9" stroke="rgba(28,31,30,0.18)" stroke-width="2" stroke-dasharray="4 4"/></svg>`;
+    }
+    const color = (isChanged && moving) ? '#a22c24' : '#1c1f1e';
+    const bars = (v % 2)
+      ? `<rect x="0" y="5.5" width="78" height="7" fill="${color}"/>`
+      : `<rect x="0" y="5.5" width="32" height="7" fill="${color}"/><rect x="46" y="5.5" width="32" height="7" fill="${color}"/>`;
+    let mark = '';
+    if (!isChanged && moving) {
+      mark = (v === 9)
+        ? `<circle cx="91" cy="9" r="3.8" fill="none" stroke="#a22c24" stroke-width="1.5"/>`
+        : `<line x1="87.5" y1="5.5" x2="94.5" y2="12.5" stroke="#a22c24" stroke-width="1.5"/><line x1="94.5" y1="5.5" x2="87.5" y2="12.5" stroke="#a22c24" stroke-width="1.5"/>`;
+    }
+    return `<svg width="${w}" height="18" viewBox="0 0 ${w} 18">${bars}${mark}</svg>`;
+  }
+
+  function render() {
+    $('openHistoryBtn').textContent = `记录簿 (${records.length})`;
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+    ['liuyao', 'xiaoliuren', 'daliuren', 'chenggu'].forEach((t) => {
+      $(`page-${t}`).classList.toggle('hidden', t !== activeTab);
+    });
+    if (activeTab === 'liuyao') renderLiuyao();
+    else if (activeTab === 'xiaoliuren') renderXlr();
+    else if (activeTab === 'daliuren') renderDlr();
+    else renderCg();
+  }
+
+  function renderLiuyao() {
+    const rec = (current && (current.kind || 'liuyao') === 'liuyao') ? current : null;
+    const casts = rec ? rec.casts : [];
+    const n = casts.length;
+    const qEl = $('ly-question');
+    if (rec) qEl.value = rec.question || '';
+    qEl.readOnly = n > 0;
+    $('ly-time').textContent = rec ? rec.started.replace('T', ' ').slice(0, 19) : '首次抛币时记录时间';
+    const latest = n ? casts[n - 1] : null;
+    $('ly-coins').innerHTML = [0, 1, 2].map((i) => coinSvg(latest ? latest[i] : null)).join('');
+    if (latest) {
+      const sum = latest[0] + latest[1] + latest[2];
+      $('ly-summary').innerHTML = `<strong>第 ${n} 次 · 合计 ${sum}</strong>${C.LIUYAO_NAMES[sum]}`;
+    } else {
+      $('ly-summary').innerHTML = '<strong>准备抛币</strong>0 / 6';
+    }
+    $('ly-progress').textContent = n === 6 ? '六爻已成' : '由下往上逐爻记录';
+    $('ly-count').textContent = `${n} / 6`;
+    const rows = [];
+    for (let i = 5; i >= 0; i--) {
+      const v = i < n ? (casts[i][0] + casts[i][1] + casts[i][2]) : null;
+      const moving = v === 6 || v === 9;
+      const ch = v === 6 ? 7 : (v === 9 ? 8 : v);
+      const desc = v != null ? `${v} · ${C.LIUYAO_NAMES[v]}` : '等待';
+      rows.push(`<tr><td>${C.POSITIONS[i]}</td><td>${yaoSvg(v, false, moving)}</td><td>${yaoSvg(ch, true, moving)}</td><td class="${moving ? 'moving' : ''}">${desc}</td></tr>`);
+    }
+    $('ly-rows').innerHTML = rows.join('');
+    const castBtn = $('ly-cast');
+    castBtn.disabled = n >= 6;
+    castBtn.textContent = n === 6 ? '本卦已完成' : `抛三枚硬币 · 第 ${n + 1} 次`;
+    $('ly-copy').disabled = n !== 6;
+  }
+
+  function renderXlr() {
+    const rec = (current && current.kind === 'xiaoliuren') ? current : null;
+    const mode = rec ? Number(rec.mode) : xlrMode;
+    const method = rec ? rec.method : xlrMethod;
+    document.querySelectorAll('#xlr-mode-group .seg').forEach((b) => b.classList.toggle('active', Number(b.dataset.val) === mode));
+    document.querySelectorAll('#xlr-method-group .seg').forEach((b) => b.classList.toggle('active', b.dataset.val === method));
+    const qEl = $('xlr-question');
+    if (rec) qEl.value = rec.question || '';
+    qEl.readOnly = Boolean(rec);
+    $('xlr-time').textContent = rec ? rec.started.replace('T', ' ').slice(0, 19) : '起课时记录时间';
+    $('xlr-num-row').classList.toggle('hidden', method !== 'numbers');
+    $('xlr-hint').classList.toggle('hidden', method === 'numbers');
+    if (method === 'time') {
+      if (rec) {
+        $('xlr-hint').textContent = `${rec.meta || ''} → 取数 ${rec.numbers.join('、')}`;
+      } else {
+        const info = C.lunarTimeInfo(new Date());
+        $('xlr-hint').textContent = `当前：${info.label} → 取数 ${info.numbers.join('、')}`;
+      }
+    } else if (method === 'random') {
+      $('xlr-hint').textContent = rec ? `随机取数：${rec.numbers.join('、')}` : '由系统加密随机源独立抽取三个数字';
+    } else {
+      ['xlr-n1', 'xlr-n2', 'xlr-n3'].forEach((id, i) => {
+        const el = $(id);
+        if (rec) el.value = String(rec.numbers[i]);
+        el.readOnly = Boolean(rec);
+      });
+    }
+    const palaces = C.XLR_MODES[mode];
+    const marks = {};
+    if (rec) {
+      ['初', '中', '末'].forEach((ch, idx) => {
+        const p = rec.steps[idx];
+        (marks[p] = marks[p] || []).push(ch);
+      });
+    }
+    $('xlr-grid').innerHTML = palaces.map((name, idx) => {
+      const tags = marks[name] || [];
+      const cls = tags.includes('末') ? 'final' : (tags.length ? 'hit' : '');
+      const badge = tags.length ? `<span class="p-badge">${tags.join('·')}</span>` : '';
+      return `<div class="palace-cell ${cls}"><span class="p-idx">${idx + 1}</span>${badge}<span>${name}</span></div>`;
+    }).join('');
+    $('xlr-steps').innerHTML = ['初传', '中传', '末传'].map((t, i) => {
+      const cls = (rec && i === 2) ? 'final-step' : '';
+      const txt = rec ? `${t}（${rec.numbers[i]}）· ${rec.steps[i]}` : `${t} · 等待`;
+      return `<div class="${cls}">${txt}</div>`;
+    }).join('');
+    $('xlr-cast').disabled = Boolean(rec);
+    $('xlr-cast').textContent = rec ? '本课已完成' : '起一课';
+    $('xlr-copy').disabled = !rec;
+    $('xlr-rule').textContent = `${mode === 9 ? '九宫' : '六宫'}：${palaces.join('、')} · 三步顺推，朱砂标末传`;
+  }
+
+  function renderDlr() {
+    const rec = (current && current.kind === 'daliuren') ? current : null;
+    const mode = rec ? 'now' : dlrMode;
+    document.querySelectorAll('#dlr-mode-group .seg').forEach((b) => b.classList.toggle('active', b.dataset.val === mode));
+    const qEl = $('dlr-question');
+    if (rec) qEl.value = rec.question || '';
+    qEl.readOnly = Boolean(rec);
+    $('dlr-time').textContent = rec ? rec.started.replace('T', ' ').slice(0, 19) : '起课时记录时间';
+    $('dlr-custom-row').classList.toggle('hidden', mode !== 'custom');
+    if (rec) {
+      $('dlr-hint').textContent = `${rec.yue_jiang}将加${rec.zhan_shi}时 · ${rec.keti}`;
+    } else if (mode === 'now') {
+      const info = C.fourPillarsAndGeneral(new Date());
+      $('dlr-hint').textContent = `${C.BRANCHES[info.yueJiang]}将加${C.BRANCHES[info.hour[1]]}时`;
+    } else {
+      $('dlr-hint').textContent = '输入公历年月日时';
+    }
+    let centerHtml = '<div>天地盘</div><div style="color:var(--ink-3)">待起课</div>';
+    if (rec) {
+      const p = rec.pillars;
+      centerHtml = `<div>${p[0]} ${p[1]}</div><div style="color:var(--ink);font-weight:500">${p[2]} ${p[3]}</div><div>${rec.yue_jiang}将加${rec.zhan_shi}时 · ${rec.guiren_mode}</div><div class="keti">${rec.keti}</div><div style="font-size:11px;color:var(--ink-3)">空：${rec.xunkong.join(' ')}</div>`;
+    }
+    let plateHtml = '';
+    let centerAdded = false;
+    DLR_CELLS.forEach((cell) => {
+      if (!cell) {
+        if (!centerAdded) { plateHtml += `<div class="dlr-center">${centerHtml}</div>`; centerAdded = true; }
+        return;
+      }
+      const [eb, ebName] = cell;
+      const sky = rec ? rec.sky_board[eb] : '·';
+      const gen = rec ? rec.generals_by_earth[eb] : '';
+      const gCls = gen === '贵' ? 'guiren' : '';
+      plateHtml += `<div class="dlr-cell"><span class="eb">${ebName}</span><span class="gen ${gCls}">${gen}</span><span>${sky}</span></div>`;
+    });
+    $('dlr-plate').innerHTML = plateHtml;
+    $('dlr-sike').innerHTML = rec ? [...rec.sike].reverse().map((k) =>
+      `<div class="sike-col"><div class="${k.general === '贵' ? 'guiren' : ''}">${k.general}</div><div>${k.upper}</div><div>${k.lower}</div></div>`
+    ).join('') : '<div style="grid-column:1/5;color:var(--ink-3);font-size:12px;padding:12px 0">待排四课</div>';
+    $('dlr-sanchuan').innerHTML = rec ? rec.sanchuan.map((s, i) =>
+      `<div class="sc-row ${i === 0 ? 'first' : ''}">${s.stage} ${s.liuqin} ${s.branch} · ${s.general}${s.kong ? '（空）' : ''}</div>`
+    ).join('') : '<div style="color:var(--ink-3);font-size:12px;padding:12px 0">待取三传</div>';
+    $('dlr-cast').disabled = Boolean(rec);
+    $('dlr-cast').textContent = rec ? '本课已完成' : '起大六壬课';
+    $('dlr-copy').disabled = !rec;
+  }
+
+  function renderCg() {
+    const rec = (current && current.kind === 'chenggu') ? current : null;
+    const cal = rec ? rec.calendar : cgCal;
+    const gen = rec ? (rec.gender || '通用') : cgGen;
+    document.querySelectorAll('#cg-cal-group .seg').forEach((b) => b.classList.toggle('active', b.dataset.val === cal));
+    document.querySelectorAll('#cg-gen-group .seg').forEach((b) => b.classList.toggle('active', b.dataset.val === gen));
+    const qEl = $('cg-question');
+    if (rec) qEl.value = rec.question || '';
+    qEl.readOnly = Boolean(rec);
+    $('cg-time').textContent = rec ? rec.started.replace('T', ' ').slice(0, 19) : '测算时记录时间';
+    ['cg-y', 'cg-m', 'cg-d'].forEach((id) => $(id).readOnly = Boolean(rec));
+    $('cg-sc').disabled = Boolean(rec);
+    if (rec) {
+      $('cg-y').value = String(rec.input_year || rec.lunar_year);
+      $('cg-m').value = String(rec.input_month || rec.lunar_month);
+      $('cg-d').value = String(rec.input_day || rec.lunar_day);
+      $('cg-sc').value = String(rec.shichen);
+    }
+    const pillars = rec ? rec.pillars : ['年骨', '月骨', '日骨', '时骨'].map((n) => ({ name: n, label: '待测', text: '—' }));
+    $('cg-pillars').innerHTML = pillars.map((p) =>
+      `<div class="cg-card"><div class="c-name">${p.name}</div><div class="c-val">${p.label}</div><div class="c-wt">${p.text}</div></div>`
+    ).join('');
+    $('cg-total-text').textContent = rec ? rec.total_text : '待测算';
+    $('cg-total-num').textContent = rec ? `${(rec.total_qian / 10).toFixed(1)} 两` : '—';
+    $('cg-verse').textContent = rec ? (rec.verse || C.VERSES[rec.total_qian] || '暂无对应评语') : '测算后显示传统称骨歌评语';
+    $('cg-cast').disabled = Boolean(rec);
+    $('cg-cast').textContent = rec ? '已保存测算' : '称骨测算';
+    $('cg-copy').disabled = !rec;
+  }
+
+  function renderHistoryDialog() {
+    const list = $('historyList');
+    if (!records.length) {
+      list.innerHTML = '<div style="padding:20px 0;text-align:center;color:var(--ink-3);font-size:13px">暂无保存记录</div>';
+    } else {
+      list.innerHTML = records.map((r) => {
+        const active = current && current.id === r.id ? 'active' : '';
+        let tag = `六爻·${(r.casts || []).length}/6`;
+        if (r.kind === 'xiaoliuren') tag = `${r.mode === 9 ? '九宫' : '六宫'}·${r.steps[2]}`;
+        else if (r.kind === 'daliuren') tag = `六壬·${r.keti}`;
+        else if (r.kind === 'chenggu') tag = `称骨·${r.total_text}`;
+        const t = (r.question || '未填写问题').replace(/</g, '&lt;');
+        return `<div class="rec-item ${active}" data-id="${r.id}"><div class="rec-title">${t}</div><div class="rec-meta"><span>${r.started.slice(0, 16).replace('T', ' ')}</span><span>${tag}</span></div></div>`;
+      }).join('');
+      list.querySelectorAll('.rec-item').forEach((el) => {
+        el.onclick = () => {
+          const found = records.find((r) => r.id === Number(el.dataset.id));
+          if (found) {
+            current = found;
+            activeTab = found.kind || 'liuyao';
+            if (activeTab === 'xiaoliuren') { xlrMode = Number(found.mode); xlrMethod = found.method; }
+            if (activeTab === 'chenggu') { cgCal = found.calendar; cgGen = found.gender || '通用'; }
+            $('historyDialog').close();
+            render();
+          }
+        };
+      });
+    }
+    $('deleteCurrentBtn').disabled = !current;
+    $('clearAllBtn').disabled = !records.length;
+  }
+
+  // Event bindings
+  document.querySelectorAll('.tab').forEach((b) => {
+    b.onclick = () => {
+      activeTab = b.dataset.tab;
+      if (current && (current.kind || 'liuyao') !== activeTab) current = null;
+      render();
+    };
+  });
+  document.querySelectorAll('#xlr-mode-group .seg').forEach((b) => {
+    b.onclick = () => { xlrMode = Number(b.dataset.val); if (current && current.kind === 'xiaoliuren') current = null; render(); };
+  });
+  document.querySelectorAll('#xlr-method-group .seg').forEach((b) => {
+    b.onclick = () => { xlrMethod = b.dataset.val; if (current && current.kind === 'xiaoliuren') current = null; render(); };
+  });
+  document.querySelectorAll('#dlr-mode-group .seg').forEach((b) => {
+    b.onclick = () => { dlrMode = b.dataset.val; if (current && current.kind === 'daliuren') current = null; render(); };
+  });
+  document.querySelectorAll('#cg-cal-group .seg').forEach((b) => {
+    b.onclick = () => { cgCal = b.dataset.val; if (current && current.kind === 'chenggu') current = null; render(); };
+  });
+  document.querySelectorAll('#cg-gen-group .seg').forEach((b) => {
+    b.onclick = () => { cgGen = b.dataset.val; if (current && current.kind === 'chenggu') current = null; render(); };
+  });
+
+  // Actions
+  $('ly-cast').onclick = () => {
+    try {
+      const coins = C.toss();
+      if (current && (current.kind || 'liuyao') === 'liuyao') {
+        if (current.casts.length >= 6) return;
+        current.casts.push(coins);
+      } else {
+        current = { id: nextId(), kind: 'liuyao', question: $('ly-question').value.trim(), started: C.formatIsoLocal(new Date()), casts: [coins] };
+        records.unshift(current);
+      }
+      saveRecords(); render();
+      showToast(current.casts.length === 6 ? '六爻已成 · 可复制给 AI' : `第 ${current.casts.length} 次已保存`);
+    } catch (e) { showToast(e.message); }
+  };
+  $('ly-new').onclick = () => { current = null; $('ly-question').value = ''; render(); };
+  $('ly-copy').onclick = () => { if (current && current.casts.length === 6) copyToClipboard(C.exportText(current)); };
+
+  $('xlr-cast').onclick = () => {
+    try {
+      const now = new Date();
+      let numbers, meta = '';
+      if (xlrMethod === 'time') {
+        const info = C.lunarTimeInfo(now);
+        numbers = info.numbers; meta = info.label;
+      } else if (xlrMethod === 'random') {
+        numbers = C.randomXlrNumbers(xlrMode);
+      } else {
+        const raw = ['xlr-n1', 'xlr-n2', 'xlr-n3'].map((id) => $(id).value.trim());
+        if (raw.some((s) => !/^\d+$/.test(s) || Number(s) < 1)) throw new Error('请在三数框填入正整数（≥ 1）');
+        numbers = raw.map(Number);
+      }
+      const steps = C.computeXiaoliuren(numbers, xlrMode);
+      current = { id: nextId(), kind: 'xiaoliuren', question: $('xlr-question').value.trim(), started: C.formatIsoLocal(now), casts: [], mode: xlrMode, method: xlrMethod, numbers, steps, meta };
+      records.unshift(current); saveRecords(); render();
+      showToast(`已起课：${steps.join(' → ')}`);
+    } catch (e) { showToast(e.message); }
+  };
+  $('xlr-new').onclick = () => { current = null; $('xlr-question').value = ''; ['xlr-n1','xlr-n2','xlr-n3'].forEach((id) => $(id).value = ''); render(); };
+  $('xlr-copy').onclick = () => { if (current && current.kind === 'xiaoliuren') copyToClipboard(C.exportText(current)); };
+
+  $('dlr-cast').onclick = () => {
+    try {
+      let dt = new Date();
+      if (dlrMode === 'custom') {
+        const raw = ['dlr-y', 'dlr-m', 'dlr-d', 'dlr-h'].map((id) => $(id).value.trim());
+        if (raw.some((s) => !/^\d+$/.test(s))) throw new Error('请完整输入年、月、日、时（0–23）');
+        const [y, m, d, h] = raw.map(Number);
+        if (h < 0 || h > 23) throw new Error('小时需在 0 至 23 之间');
+        dt = new Date(y, m - 1, d, h, 0, 0);
+        if (dt.getFullYear() !== y || dt.getMonth() + 1 !== m || dt.getDate() !== d) throw new Error('日期无效');
+      }
+      const chart = C.computeDaliuren(dt);
+      current = Object.assign({ id: nextId(), kind: 'daliuren', question: $('dlr-question').value.trim(), started: C.formatIsoLocal(dt), casts: [] }, chart);
+      records.unshift(current); saveRecords(); render();
+      showToast(`已起课：${chart.keti}`);
+    } catch (e) { showToast(e.message); }
+  };
+  $('dlr-new').onclick = () => { current = null; $('dlr-question').value = ''; render(); };
+  $('dlr-copy').onclick = () => { if (current && current.kind === 'daliuren') copyToClipboard(C.exportText(current)); };
+
+  $('cg-cast').onclick = () => {
+    try {
+      const raw = ['cg-y', 'cg-m', 'cg-d'].map((id) => $(id).value.trim());
+      if (raw.some((s) => !/^\d+$/.test(s))) throw new Error('请完整输入出生年、月、日');
+      const [y, m, d] = raw.map(Number);
+      const sc = Number($('cg-sc').value);
+      const res = C.computeChenggu(cgCal, y, m, d, sc, cgGen);
+      current = Object.assign({ id: nextId(), kind: 'chenggu', question: $('cg-question').value.trim(), started: C.formatIsoLocal(new Date()), casts: [] }, res);
+      records.unshift(current); saveRecords(); render();
+      showToast(`总骨重：${res.total_text}`);
+    } catch (e) { showToast(e.message); }
+  };
+  $('cg-new').onclick = () => { current = null; $('cg-question').value = ''; ['cg-y','cg-m','cg-d'].forEach((id) => $(id).value = ''); render(); };
+  $('cg-copy').onclick = () => { if (current && current.kind === 'chenggu') copyToClipboard(C.exportText(current)); };
+
+  // History dialog & delete/clear
+  $('openHistoryBtn').onclick = () => { renderHistoryDialog(); $('historyDialog').showModal(); };
+  $('closeHistoryBtn').onclick = () => $('historyDialog').close();
+  $('deleteCurrentBtn').onclick = async () => {
+    if (!current) return;
+    const ok = await confirmAction('删除当前记录？', `将永久删除「${current.question || '未填写问题'}」，此操作不可撤销。`, '删除');
+    if (!ok) return;
+    records = records.filter((r) => r.id !== current.id);
+    current = records[0] || null;
+    saveRecords(); renderHistoryDialog(); render();
+    showToast('已删除该条记录');
+  };
+  $('clearAllBtn').onclick = async () => {
+    if (!records.length) return;
+    const ok = await confirmAction('清空全部记录？', `将永久删除全部 ${records.length} 条记录，此操作不可撤销。`, '清空全部');
+    if (!ok) return;
+    records = []; current = null;
+    saveRecords(); renderHistoryDialog(); render();
+    showToast('已清空全部记录');
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

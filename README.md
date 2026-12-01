@@ -1,6 +1,6 @@
 # 指间 · 推步记
 
-离线本地 **六爻 + 小六壬（九宫 / 六宫） + 大六壬 + 称骨算命** 推演与记录小工具，支持 **Linux（GTK 3）** 与 **Windows（免安装绿色版）**。  
+离线本地 **六爻 + 小六壬（九宫 / 六宫） + 大六壬 + 称骨算命** 推演与记录小工具，支持 **Linux（GTK 3）**、**Windows（免安装绿色版）** 与 **Android（离线 APK）**。  
 只如实记录原始起卦结果、盘面与骨重明细，不联网、无账号，一键复制给任意 AI 解读。
 
 ![六爻界面预览](docs/preview.png)
@@ -34,6 +34,13 @@ Windows 端入口为 `liuyao_win.py`（Python 标准库 Tkinter，与 Linux 版�
 
 - **直接下载绿色版**：前往仓库 [Actions](https://github.com/gk752448784/liuyao/actions) 页面打开最新的 **Build Windows Portable** 构建，下载底部 `liuyao-windows-portable`，解压整个 `liuyao/` 文件夹后双击其中的 `liuyao.exe` 即可运行（发布 `v*` 标签时亦可在 Releases 页面直接下载）。
 - **本地 Windows 打包**：安装 Python 3 后双击运行 `build-win.bat`，产物生成在 `dist\liuyao\liuyao.exe`。
+
+## Android 离线版（`.apk`）
+
+安卓工程位于 `android/`，采用极简原生 Android WebView 封装纯离线宣纸松烟墨竖屏界面（**不申请任何联网权限**，数据保存在本机存储，剪贴板走原生 `ClipboardManager` 桥接）。
+
+- **直接下载 APK**：前往仓库 [Actions](https://github.com/gk752448784/liuyao/actions) 页面打开最新的 **Build Android APK** 构建，下载底部 `tuibuji-android-apk` 解压安装 `tuibuji-android.apk` 即可（支持 Android 7.0+）。
+- **免安装体验**：直接用手机或电脑浏览器打开 `android/app/src/main/assets/index.html` 也可离线使用。
 
 ## Linux 安装与路径
 
